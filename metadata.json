@@ -1,0 +1,6 @@
+{
+  "name": "متجر الفشن",
+  "description": "متجر شامل للتسوق في الفشن: أدوية، أكل وشرب، ملابس، إكسسوارات محمول، أجهزة منزلية، وعطور وإكسسوارات مع عروض يومية وسلة تسوق.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

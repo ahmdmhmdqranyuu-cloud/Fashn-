@@ -1,0 +1,120 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated customer profile and default delivery preferences",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "displayName": { "type": "string", "description": "Customer display name" },
+        "phone": { "type": "string", "description": "Optional contact phone number" },
+        "defaultAddress": { "type": "string", "description": "Default delivery address in Al-Fashn" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "ManagedProduct": {
+      "title": "ManagedProduct",
+      "description": "User-managed catalog product in Alfashn Store",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "categoryId": {
+          "type": "string",
+          "enum": ["PHARMACY", "FOOD", "CLOTHES", "MOBILE_ACCESSORIES", "HOME_APPLIANCES", "PERFUMES"]
+        },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "description": { "type": "string" },
+        "merchant": { "type": "string" },
+        "price": { "type": "number" },
+        "oldPrice": { "type": "number" },
+        "stockQty": { "type": "integer" },
+        "artType": { "type": "string" },
+        "variants": { "type": "array", "description": "Available sizes or variants" },
+        "colors": { "type": "array", "description": "Available colors for filtering" },
+        "featuredOffer": { "type": "boolean" },
+        "bestSeller": { "type": "boolean" },
+        "rating": { "type": "number" },
+        "reviewCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "categoryId", "title", "merchant", "price", "stockQty", "artType", "variants", "colors", "featuredOffer", "bestSeller", "rating", "reviewCount", "createdAt", "updatedAt"]
+    },
+    "CartItem": {
+      "title": "CartItem",
+      "description": "Item currently in the user shopping cart",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "productId": { "type": "string" },
+        "selectedVariant": { "type": "string" },
+        "selectedColor": { "type": "string" },
+        "quantity": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "productId", "selectedVariant", "quantity", "createdAt", "updatedAt"]
+    },
+    "FavoriteItem": {
+      "title": "FavoriteItem",
+      "description": "Product saved to the user favorites list",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "productId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "productId", "createdAt"]
+    },
+    "StoreOrder": {
+      "title": "StoreOrder",
+      "description": "Completed customer checkout order",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "orderNumber": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "deliveryAddress": { "type": "string" },
+        "deliveryNotes": { "type": "string" },
+        "paymentMethod": { "type": "string" },
+        "promoCode": { "type": "string" },
+        "subtotal": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "deliveryFee": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "itemCount": { "type": "integer" },
+        "itemsSummary": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "PREPARING", "DELIVERED", "CANCELLED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "orderNumber", "customerName", "customerPhone", "deliveryAddress", "paymentMethod", "subtotal", "discountAmount", "deliveryFee", "totalAmount", "itemCount", "itemsSummary", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user profile and delivery defaults"
+    },
+    "/users/{userId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/ManagedProduct" },
+      "description": "Per-user managed products catalog"
+    },
+    "/users/{userId}/cart/{cartKey}": {
+      "schema": { "$ref": "#/entities/CartItem" },
+      "description": "Per-user shopping cart items"
+    },
+    "/users/{userId}/favorites/{productId}": {
+      "schema": { "$ref": "#/entities/FavoriteItem" },
+      "description": "Per-user favorite product bookmarks"
+    },
+    "/users/{userId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/StoreOrder" },
+      "description": "Per-user submitted checkout orders"
+    }
+  }
+}

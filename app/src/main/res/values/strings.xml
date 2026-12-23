@@ -1,0 +1,33 @@
+<resources>
+    <string name="app_name">متجر الفشن</string>
+    <string name="store_tagline">كل ما تحتاجه في مكان واحد</string>
+    <string name="search_placeholder">ابحث عن منتج أو قسم...</string>
+    <string name="section_categories">تسوق حسب القسم</string>
+    <string name="section_offers">عروض اليوم</string>
+    <string name="view_all">عرض الكل</string>
+    <string name="shop_now">تسوق الآن</string>
+    <string name="currency_egp">ج.م</string>
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_categories">التصنيفات</string>
+    <string name="nav_cart">السلة</string>
+    <string name="nav_favorites">المفضلة</string>
+    <string name="nav_account">حسابي</string>
+    <string name="cd_notifications">الإشعارات</string>
+    <string name="cd_cart">سلة التسوق</string>
+    <string name="cd_filter">تصفية النتائج</string>
+    <string name="cd_search">بحث</string>
+    <string name="cd_back">رجوع</string>
+    <string name="cd_favorite">إضافة للمفضلة</string>
+    <string name="cd_unfavorite">إزالة من المفضلة</string>
+    <string name="cd_add_to_cart">إضافة إلى السلة</string>
+    <string name="cd_remove_item">حذف المنتج</string>
+    <string name="cd_increase_qty">زيادة الكمية</string>
+    <string name="cd_decrease_qty">تقليل الكمية</string>
+    <string name="cd_app_logo">شعار متجر الفشن</string>
+    <string name="empty_cart_title">سلتك فارغة حالياً</string>
+    <string name="empty_cart_subtitle">استكشف الأقسام والعروض اليومية وأضف منتجاتك المفضلة</string>
+    <string name="empty_favorites_title">لا توجد منتجات في المفضلة</string>
+    <string name="empty_favorites_subtitle">اضغط على أيقونة القلب لحفظ المنتجات التي تعجبك للرجوع إليها سريعاً</string>
+    <string name="empty_search_title">لا توجد نتائج مطابقة</string>
+    <string name="empty_search_subtitle">جرّب البحث بكلمة أخرى أو تصفح الأقسام المتاحة</string>
+</resources>
