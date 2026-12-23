@@ -353,7 +353,8 @@ private fun CartItemCard(
             ) {
                 ProductArtwork(
                     artType = entry.product.artType,
-                    contentDescription = entry.product.title
+                    contentDescription = entry.product.title,
+                    imagePath = entry.product.imagePath
                 )
             }
 

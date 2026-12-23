@@ -44,6 +44,8 @@ import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.ShoppingCart
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Tune
@@ -104,39 +106,62 @@ fun BrandHeader(
     hasUnreadNotifications: Boolean,
     onCartClick: () -> Unit,
     onNotificationsClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onAdminShieldDoubleTap: () -> Unit = {}
 ) {
+    val doubleTapDetector = androidx.compose.runtime.remember { com.example.util.DoubleTapDetector() }
+
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        // Right side (Start in RTL): Logo + Title + Tagline
+        // Right side (Start in RTL): Logo + Title + Hidden Shield + Tagline
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            StoreBrandBagIcon(modifier = Modifier.size(38.dp))
+            StoreBrandBagIcon(modifier = Modifier.size(34.dp))
             Column {
-                Text(
-                    text = buildAnnotatedString {
-                        withStyle(SpanStyle(color = BrandOrange, fontWeight = FontWeight.ExtraBold)) {
-                            append("متجر ")
-                        }
-                        withStyle(SpanStyle(color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.ExtraBold)) {
-                            append("الفشن")
-                        }
-                    },
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        fontSize = 23.sp,
-                        lineHeight = 26.sp
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = buildAnnotatedString {
+                            withStyle(SpanStyle(color = BrandOrange, fontWeight = FontWeight.ExtraBold)) {
+                                append("متجر ")
+                            }
+                            withStyle(SpanStyle(color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.ExtraBold)) {
+                                append("الفشن")
+                            }
+                        },
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontSize = 20.sp,
+                            lineHeight = 23.sp
+                        )
                     )
-                )
+                    IconButton(
+                        onClick = {
+                            if (doubleTapDetector.onTap()) {
+                                onAdminShieldDoubleTap()
+                            }
+                        },
+                        modifier = Modifier.testTag("admin_shield_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Shield,
+                            contentDescription = "حماية المتجر",
+                            tint = BrandOrange.copy(alpha = 0.72f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
                 Text(
                     text = stringResource(R.string.store_tagline),
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.5.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -248,7 +273,7 @@ fun SearchAndFilterBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp)
+                .height(44.dp)
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -361,8 +386,8 @@ fun PromoBannerCarousel(
             pageSpacing = 12.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(172.dp)
-                .clip(RoundedCornerShape(22.dp))
+                .height(134.dp)
+                .clip(RoundedCornerShape(18.dp))
         ) { page ->
             val banner = banners[page]
             PromoBannerCard(
@@ -455,9 +480,9 @@ private fun PromoBannerCard(
                 Box(
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
-                        .padding(end = 16.dp)
-                        .size(126.dp)
-                        .clip(RoundedCornerShape(20.dp))
+                        .padding(end = 12.dp)
+                        .size(96.dp)
+                        .clip(RoundedCornerShape(16.dp))
                 ) {
                     CategoryArtwork(
                         categoryId = CategoryId.CLOTHES,
@@ -468,9 +493,9 @@ private fun PromoBannerCard(
                 Box(
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
-                        .padding(end = 16.dp)
-                        .size(126.dp)
-                        .clip(RoundedCornerShape(20.dp))
+                        .padding(end = 12.dp)
+                        .size(96.dp)
+                        .clip(RoundedCornerShape(16.dp))
                 ) {
                     CategoryArtwork(
                         categoryId = CategoryId.PERFUMES,
@@ -484,15 +509,15 @@ private fun PromoBannerCard(
         Column(
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .padding(start = 18.dp, end = 16.dp, bottom = 14.dp)
-                .fillMaxWidth(if (banner.useHeroPhoto) 0.56f else 0.58f),
+                .padding(start = 16.dp, end = 12.dp, bottom = 12.dp)
+                .fillMaxWidth(if (banner.useHeroPhoto) 0.58f else 0.60f),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
                 text = banner.headlineTop,
                 style = MaterialTheme.typography.titleSmall.copy(
                     fontWeight = FontWeight.Bold,
-                    fontSize = 13.5.sp
+                    fontSize = 12.sp
                 ),
                 color = Color.White,
                 maxLines = 1,
@@ -501,8 +526,8 @@ private fun PromoBannerCard(
             Text(
                 text = banner.highlightValue,
                 style = MaterialTheme.typography.displaySmall.copy(
-                    fontSize = 42.sp,
-                    lineHeight = 44.sp,
+                    fontSize = 32.sp,
+                    lineHeight = 34.sp,
                     fontWeight = FontWeight.ExtraBold
                 ),
                 color = Color.White
@@ -510,23 +535,23 @@ private fun PromoBannerCard(
             Text(
                 text = banner.headlineBottom,
                 style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = 12.sp,
+                    fontSize = 10.5.sp,
                     fontWeight = FontWeight.SemiBold
                 ),
                 color = Color.White.copy(alpha = 0.95f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(5.dp))
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = Color.White,
-                shadowElevation = 3.dp
+                shadowElevation = 2.dp
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp)
                 ) {
                     Text(
                         text = banner.ctaText,
@@ -565,14 +590,14 @@ fun SectionHeader(
         ) {
             Box(
                 modifier = Modifier
-                    .width(4.dp)
-                    .height(20.dp)
+                    .width(3.5.dp)
+                    .height(16.dp)
                     .clip(RoundedCornerShape(2.dp))
                     .background(BrandOrange)
             )
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp),
+                style = MaterialTheme.typography.titleLarge.copy(fontSize = 16.sp),
                 color = MaterialTheme.colorScheme.onBackground
             )
         }
@@ -610,8 +635,8 @@ fun CategoryCard(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(174.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .height(124.dp)
+            .clip(RoundedCornerShape(16.dp))
             .background(
                 Brush.verticalGradient(
                     colors = listOf(category.gradientStart, category.gradientEnd)
@@ -637,7 +662,7 @@ fun CategoryCard(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(10.dp),
+                .padding(7.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             // Centered visual frame
@@ -645,7 +670,7 @@ fun CategoryCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .clip(RoundedCornerShape(14.dp)),
+                    .clip(RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 CategoryArtwork(
@@ -654,7 +679,7 @@ fun CategoryCard(
                 )
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
             // Bottom row: Title + Subtitle (Start/Right) and circular white arrow (End/Left)
             Row(
@@ -666,8 +691,9 @@ fun CategoryCard(
                     Text(
                         text = category.title,
                         style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 15.5.sp,
-                            fontWeight = FontWeight.ExtraBold
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            lineHeight = 16.sp
                         ),
                         color = MaterialTheme.colorScheme.onBackground,
                         maxLines = 1,
@@ -675,25 +701,28 @@ fun CategoryCard(
                     )
                     Text(
                         text = category.subtitle,
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.5.sp),
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 9.5.sp,
+                            lineHeight = 12.sp
+                        ),
                         color = category.accentTextColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(4.dp))
                 Surface(
                     shape = CircleShape,
                     color = Color.White.copy(alpha = 0.92f),
-                    shadowElevation = 2.dp,
-                    modifier = Modifier.size(28.dp)
+                    shadowElevation = 1.dp,
+                    modifier = Modifier.size(22.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                             contentDescription = null,
                             tint = category.accentTextColor,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(15.dp)
                         )
                     }
                 }
@@ -709,17 +738,19 @@ fun ProductCard(
     onProductClick: () -> Unit,
     onToggleFavorite: () -> Unit,
     onQuickAdd: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onShareClick: (() -> Unit)? = null
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onProductClick)
             .testTag("product_card_${product.id}"),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
-        shadowElevation = 3.dp
+        shadowElevation = 2.dp
     ) {
         Column(
             modifier = Modifier.fillMaxWidth()
@@ -727,29 +758,56 @@ fun ProductCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(126.dp)
-                    .padding(6.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .height(104.dp)
+                    .padding(4.dp)
+                    .clip(RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
             ) {
                 ProductArtwork(
                     artType = product.artType,
-                    contentDescription = product.title
+                    contentDescription = product.title,
+                    imagePath = product.imagePath
                 )
 
-                // Discount Badge Pill
+                // Share button at TopStart with full 48dp accessible hit target
+                IconButton(
+                    onClick = {
+                        if (onShareClick != null) onShareClick()
+                        else com.example.util.ProductShareHelper.shareProduct(context, product)
+                    },
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .testTag("share_product_${product.id}")
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.9f))
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Share,
+                            contentDescription = "مشاركة ${product.title}",
+                            tint = BrandOrangeDeep,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+
+                // Discount Badge Pill at BottomStart (no collision with Share or Favorite!)
                 product.discountPercent?.let { discount ->
                     Box(
                         modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(6.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .align(Alignment.BottomStart)
+                            .padding(5.dp)
+                            .clip(RoundedCornerShape(8.dp))
                             .background(BrandOrange)
-                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                            .padding(horizontal = 6.dp, vertical = 1.dp)
                     ) {
                         Text(
                             text = "-$discount%",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             color = Color.White
                         )
                     }
@@ -765,7 +823,7 @@ fun ProductCard(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(32.dp)
+                            .size(28.dp)
                             .clip(CircleShape)
                             .background(Color.White.copy(alpha = 0.9f))
                     ) {
@@ -777,7 +835,7 @@ fun ProductCard(
                                 stringResource(R.string.cd_favorite)
                             },
                             tint = if (isFavorite) BadgeRed else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
@@ -786,7 +844,7 @@ fun ProductCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .padding(horizontal = 9.dp, vertical = 5.dp)
             ) {
                 Text(
                     text = product.title,
@@ -819,7 +877,7 @@ fun ProductCard(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(3.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -830,7 +888,7 @@ fun ProductCard(
                         Text(
                             text = formatEgp(product.price),
                             style = MaterialTheme.typography.titleMedium.copy(
-                                fontSize = 14.sp,
+                                fontSize = 13.5.sp,
                                 fontWeight = FontWeight.ExtraBold
                             ),
                             color = BrandOrangeDeep
@@ -839,7 +897,7 @@ fun ProductCard(
                             Text(
                                 text = formatEgp(old),
                                 style = MaterialTheme.typography.bodySmall.copy(
-                                    fontSize = 10.5.sp,
+                                    fontSize = 10.sp,
                                     textDecoration = TextDecoration.LineThrough
                                 ),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -858,7 +916,7 @@ fun ProductCard(
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(30.dp)
                                 .clip(CircleShape)
                                 .background(BrandOrange)
                         ) {
@@ -866,7 +924,7 @@ fun ProductCard(
                                 imageVector = Icons.Rounded.Add,
                                 contentDescription = stringResource(R.string.cd_add_to_cart),
                                 tint = Color.White,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }

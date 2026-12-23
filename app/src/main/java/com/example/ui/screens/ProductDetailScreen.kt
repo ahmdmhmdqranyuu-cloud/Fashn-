@@ -34,11 +34,13 @@ import androidx.compose.material.icons.rounded.ShoppingCart
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -61,8 +63,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.CatalogData
+import com.example.data.cloud.CloudProductReview
 import com.example.data.model.Product
 import com.example.ui.components.ProductArtwork
+import com.example.ui.components.ProductReviewsSection
 import com.example.ui.components.formatEgp
 import com.example.ui.theme.BadgeRed
 import com.example.ui.theme.BrandGoldAccent
@@ -75,9 +79,15 @@ import com.example.ui.theme.SuccessGreen
 fun ProductDetailScreen(
     product: Product,
     isFavorite: Boolean,
+    reviews: List<CloudProductReview>,
+    currentUserId: String,
+    isSubmittingReview: Boolean,
     onBack: () -> Unit,
     onToggleFavorite: () -> Unit,
     onAddToCart: (variant: String, color: String, qty: Int) -> Unit,
+    onOrderNowWhatsApp: (variant: String, color: String, qty: Int) -> Unit,
+    onSubmitReview: (rating: Int, comment: String, onDone: () -> Unit) -> Unit,
+    onDeleteReview: (reviewId: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
@@ -113,7 +123,8 @@ fun ProductDetailScreen(
             ) {
                 ProductArtwork(
                     artType = product.artType,
-                    contentDescription = product.title
+                    contentDescription = product.title,
+                    imagePath = product.imagePath
                 )
 
                 Row(
@@ -141,22 +152,44 @@ fun ProductDetailScreen(
                         }
                     }
 
-                    Surface(
-                        shape = CircleShape,
-                        color = Color.White.copy(alpha = 0.92f),
-                        shadowElevation = 4.dp
-                    ) {
-                        IconButton(
-                            onClick = onToggleFavorite,
-                            modifier = Modifier.testTag("detail_favorite_button")
+                    val shareContext = androidx.compose.ui.platform.LocalContext.current
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.92f),
+                            shadowElevation = 4.dp
                         ) {
-                            Icon(
-                                imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder,
-                                contentDescription = stringResource(
-                                    if (isFavorite) R.string.cd_unfavorite else R.string.cd_favorite
-                                ),
-                                tint = if (isFavorite) BadgeRed else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            IconButton(
+                                onClick = {
+                                    com.example.util.ProductShareHelper.shareProduct(shareContext, product)
+                                },
+                                modifier = Modifier.testTag("detail_share_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Share,
+                                    contentDescription = "مشاركة ${product.title}",
+                                    tint = BrandOrangeDeep
+                                )
+                            }
+                        }
+
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.92f),
+                            shadowElevation = 4.dp
+                        ) {
+                            IconButton(
+                                onClick = onToggleFavorite,
+                                modifier = Modifier.testTag("detail_favorite_button")
+                            ) {
+                                Icon(
+                                    imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder,
+                                    contentDescription = stringResource(
+                                        if (isFavorite) R.string.cd_unfavorite else R.string.cd_favorite
+                                    ),
+                                    tint = if (isFavorite) BadgeRed else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }
@@ -361,6 +394,17 @@ fun ProductDetailScreen(
 
                     Text("وصف المنتج", style = MaterialTheme.typography.titleMedium)
                     Text(product.description, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                    ProductReviewsSection(
+                        productTitle = product.title,
+                        reviews = reviews,
+                        currentUserId = currentUserId,
+                        fallbackRating = product.rating,
+                        isSubmitting = isSubmittingReview,
+                        onSubmitReview = onSubmitReview,
+                        onDeleteReview = onDeleteReview,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
                 }
             }
         }
@@ -371,30 +415,53 @@ fun ProductDetailScreen(
             shadowElevation = 14.dp,
             border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline)
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Column {
-                    Text("الإجمالي", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("الإجمالي للكمية ($quantity)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(formatEgp(product.price * quantity), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold), color = BrandOrangeDeep)
                 }
-                Button(
-                    onClick = { onAddToCart(selectedVariant, selectedColor, quantity) },
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = BrandOrange),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(52.dp)
-                        .testTag("detail_add_to_cart_button")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(Icons.Rounded.ShoppingCart, null, modifier = Modifier.size(20.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("أضف إلى السلة", style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp))
+                    Button(
+                        onClick = { onOrderNowWhatsApp(selectedVariant, selectedColor, quantity) },
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = com.example.ui.theme.WhatsAppGreen),
+                        modifier = Modifier
+                            .weight(1.15f)
+                            .height(50.dp)
+                            .testTag("detail_order_now_button")
+                    ) {
+                        Icon(Icons.Rounded.Share, null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("اطلب الآن", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.5.sp), maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = { onAddToCart(selectedVariant, selectedColor, quantity) },
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.3.dp, BrandOrange),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = BrandOrange),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(50.dp)
+                            .testTag("detail_add_to_cart_button")
+                    ) {
+                        Icon(Icons.Rounded.ShoppingCart, null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("أضف للسلة", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp), maxLines = 1)
+                    }
                 }
             }
         }

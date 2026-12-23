@@ -4,10 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.CatalogData
 import com.example.data.cloud.CloudCartItem
-import com.example.data.cloud.CloudFavorite
+import com.example.data.cloud.CloudLoyaltySummary
+import com.example.data.cloud.CloudLoyaltyTransaction
+import com.example.data.cloud.CloudNotification
 import com.example.data.cloud.CloudOrder
-import com.example.data.cloud.CloudProduct
-import com.example.data.cloud.FirestoreRepository
+import com.example.data.cloud.CloudProductReview
+import com.example.data.cloud.LoyaltyRules
+import com.example.data.local.LocalStoreRepository
+import com.example.data.local.LocalUserProfileEntity
 import com.example.data.model.AppTab
 import com.example.data.model.CategoryId
 import com.example.data.model.OverlayScreen
@@ -15,17 +19,39 @@ import com.example.data.model.Product
 import com.example.data.model.ProductArtType
 import com.example.data.model.SortOption
 import com.example.data.model.StoreNotification
-import com.google.firebase.firestore.FirebaseFirestoreException
-import kotlinx.coroutines.CancellationException
+import com.example.util.AdminAuthHelper
+import com.example.util.StoreNotificationHelper
+import com.example.util.buildOrderWhatsAppMessage
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+data class InstantAlertEvent(
+    val channelId: String,
+    val title: String,
+    val body: String
+)
+
+private data class StoreDataSnapshot(
+    val allManagedProducts: List<Product>,
+    val cart: List<CloudCartItem>,
+    val favorites: Set<String>,
+    val orders: List<CloudOrder>,
+    val reviews: List<CloudProductReview>
+)
+
+private data class EngagementSnapshot(
+    val notifications: List<CloudNotification>,
+    val loyaltySummary: CloudLoyaltySummary,
+    val loyaltyTransactions: List<CloudLoyaltyTransaction>,
+    val profile: LocalUserProfileEntity?
+)
 
 data class CartEntry(
     val cloudItem: CloudCartItem,
@@ -48,36 +74,59 @@ data class StoreUiState(
     val sortOption: SortOption = SortOption.DEFAULT,
     val offersOnlyFilter: Boolean = false,
     val showFilterSheet: Boolean = false,
+    val showAdminPasswordDialog: Boolean = false,
+    val adminPasswordError: String? = null,
     val darkThemeEnabled: Boolean = false,
     val promoCode: String = "",
     val promoApplied: Boolean = false,
     val promoError: String? = null,
+    val selectedLoyaltyPoints: Int = 0,
     val customerName: String = "",
     val customerPhone: String = "",
     val deliveryAddress: String = "الفشن - شارع الجيش، بجوار ميدان المحطة",
     val deliveryNotes: String = "",
     val paymentMethod: String = "الدفع عند الاستلام",
     val allProducts: List<Product> = CatalogData.products,
-    val managedProducts: List<Product> = emptyList(),
+    val managedProducts: List<Product> = CatalogData.products,
     val cartEntries: List<CartEntry> = emptyList(),
     val favoriteIds: Set<String> = emptySet(),
     val orders: List<CloudOrder> = emptyList(),
+    val reviewsByProduct: Map<String, List<CloudProductReview>> = emptyMap(),
+    val currentUserId: String = LocalStoreRepository.LOCAL_USER_ID,
+    val profileLoaded: Boolean = false,
+    val profile: LocalUserProfileEntity? = null,
+    val cloudNotifications: List<CloudNotification> = emptyList(),
+    val loyaltySummary: CloudLoyaltySummary = CloudLoyaltySummary(),
+    val loyaltyTransactions: List<CloudLoyaltyTransaction> = emptyList(),
     val notifications: List<StoreNotification> = CatalogData.initialNotifications,
-    val cloudError: String? = null,
     val isSubmitting: Boolean = false
 ) {
     val currentOverlay: OverlayScreen? get() = overlayStack.lastOrNull()
     val cartItemCount: Int get() = cartEntries.sumOf { it.quantity }
     val cartSubtotal: Double get() = cartEntries.sumOf { it.lineTotal }
     val discountAmount: Double get() = if (promoApplied) cartSubtotal * 0.10 else 0.0
+    val effectiveLoyaltyPoints: Int
+        get() = selectedLoyaltyPoints.takeIf { it > 0 && it <= loyaltySummary.balance.toInt() } ?: 0
+    val loyaltyDiscountAmount: Double
+        get() {
+            val raw = LoyaltyRules.rewardOptions.firstOrNull { it.pointsRequired == effectiveLoyaltyPoints }?.discountEgp ?: 0.0
+            val maxAllowed = (cartSubtotal - discountAmount).coerceAtLeast(0.0)
+            return raw.coerceAtMost(maxAllowed)
+        }
     val deliveryFee: Double
         get() = when {
             cartEntries.isEmpty() -> 0.0
             cartSubtotal >= 500.0 -> 0.0
             else -> 25.0
         }
-    val cartTotal: Double get() = (cartSubtotal - discountAmount + deliveryFee).coerceAtLeast(0.0)
-    val hasUnreadNotifications: Boolean get() = notifications.any { it.isUnread }
+    val cartTotal: Double
+        get() = (cartSubtotal - discountAmount - loyaltyDiscountAmount + deliveryFee).coerceAtLeast(0.0)
+    val estimatedPointsEarned: Int
+        get() = if (cartEntries.isEmpty()) 0 else LoyaltyRules.pointsEarnedForOrder(
+            (cartSubtotal - discountAmount - loyaltyDiscountAmount).coerceAtLeast(0.0)
+        )
+    val hasUnreadNotifications: Boolean get() = cloudNotifications.any { !it.read }
+    val unreadNotificationsCount: Int get() = cloudNotifications.count { !it.read }
 
     val activeFilterCount: Int
         get() = (if (selectedCategory != null) 1 else 0) +
@@ -104,7 +153,10 @@ data class StoreUiState(
         get() = allProducts.filter { it.id in favoriteIds }
 
     fun productById(id: String): Product? =
-        allProducts.firstOrNull { it.id == id }
+        allProducts.firstOrNull { it.id == id } ?: managedProducts.firstOrNull { it.id == id }
+
+    fun reviewsForProduct(productId: String): List<CloudProductReview> =
+        reviewsByProduct[productId].orEmpty()
 }
 
 private fun filterProducts(
@@ -155,81 +207,81 @@ private data class LocalUiState(
     val sortOption: SortOption = SortOption.DEFAULT,
     val offersOnlyFilter: Boolean = false,
     val showFilterSheet: Boolean = false,
+    val showAdminPasswordDialog: Boolean = false,
+    val adminPasswordError: String? = null,
     val darkThemeEnabled: Boolean = false,
     val promoCode: String = "",
     val promoApplied: Boolean = false,
     val promoError: String? = null,
-    val customerName: String = "",
-    val customerPhone: String = "",
-    val deliveryAddress: String = "الفشن - شارع الجيش، بجوار ميدان المحطة",
+    val selectedLoyaltyPoints: Int = 0,
+    val customerNameOverride: String? = null,
+    val customerPhoneOverride: String? = null,
+    val deliveryAddressOverride: String? = null,
     val deliveryNotes: String = "",
     val paymentMethod: String = "الدفع عند الاستلام",
     val notifications: List<StoreNotification> = CatalogData.initialNotifications,
-    val cloudError: String? = null,
     val isSubmitting: Boolean = false
 )
 
 class StoreViewModel(
-    private val firestoreRepository: FirestoreRepository,
-    private val currentUserId: String,
-    initialDisplayName: String = ""
+    private val repository: LocalStoreRepository
 ) : ViewModel() {
 
-    private val localState = MutableStateFlow(
-        LocalUiState(customerName = initialDisplayName)
-    )
+    private val localState = MutableStateFlow(LocalUiState())
 
     private val _toastMessage = MutableSharedFlow<String>(extraBufferCapacity = 6)
     val toastMessage = _toastMessage.asSharedFlow()
 
-    private fun handleStreamError(error: Throwable, fallbackMessage: String) {
-        val fsErr = generateSequence(error) { it.cause }
-            .filterIsInstance<FirebaseFirestoreException>()
-            .firstOrNull()
-        if (fsErr == null && error is CancellationException) throw error
-        localState.value = localState.value.copy(
-            cloudError = fsErr?.localizedMessage ?: error.localizedMessage ?: fallbackMessage
-        )
+    private val _instantAlert = MutableSharedFlow<InstantAlertEvent>(extraBufferCapacity = 6)
+    val instantAlert = _instantAlert.asSharedFlow()
+
+    private val storeDataFlow = combine(
+        repository.observeAllManagedAndCatalogProducts(),
+        repository.observeCart(),
+        repository.observeFavorites(),
+        repository.observeOrders(),
+        repository.observeReviews()
+    ) { managed, cart, favs, orders, reviews ->
+        StoreDataSnapshot(managed, cart, favs, orders, reviews)
     }
 
-    private val cloudProductsFlow = firestoreRepository.observeProducts(currentUserId)
-        .catch { err ->
-            handleStreamError(err, "تعذر تحميل المنتجات السحابية")
-            emit(emptyList())
-        }
-
-    private val cloudCartFlow = firestoreRepository.observeCart(currentUserId)
-        .catch { err ->
-            handleStreamError(err, "تعذر تحميل سلة التسوق")
-            emit(emptyList())
-        }
-
-    private val cloudFavoritesFlow = firestoreRepository.observeFavorites(currentUserId)
-        .catch { err ->
-            handleStreamError(err, "تعذر تحميل المفضلة")
-            emit(emptyList())
-        }
-
-    private val cloudOrdersFlow = firestoreRepository.observeOrders(currentUserId)
-        .catch { err ->
-            handleStreamError(err, "تعذر تحميل سجل الطلبات")
-            emit(emptyList())
-        }
+    private val engagementFlow = combine(
+        repository.observeNotifications(),
+        repository.observeLoyaltySummary(),
+        repository.observeLoyaltyTransactions(),
+        repository.observeProfile()
+    ) { notifs, loyalty, txs, profile ->
+        EngagementSnapshot(notifs, loyalty, txs, profile)
+    }
 
     val uiState: StateFlow<StoreUiState> = combine(
         localState,
-        cloudProductsFlow,
-        cloudCartFlow,
-        cloudFavoritesFlow,
-        cloudOrdersFlow
-    ) { local, cloudProds, cloudCart, cloudFavs, cloudOrders ->
-        val managed = cloudProds.map(CloudProduct::toDomain)
-        val merged = managed + CatalogData.products
-        val prodMap = merged.associateBy { it.id }
+        storeDataFlow,
+        engagementFlow
+    ) { local, snap, eng ->
+        val reviewsByProduct = snap.reviews.groupBy { it.productId }
+        val applyLiveRating: (Product) -> Product = { product ->
+            val productReviews = reviewsByProduct[product.id]
+            if (!productReviews.isNullOrEmpty()) {
+                val avg = ((productReviews.map { it.rating }.average()) * 10.0).roundToInt() / 10.0
+                product.copy(rating = avg, reviewCount = productReviews.size)
+            } else {
+                product
+            }
+        }
+        val managedWithRatings = snap.allManagedProducts.map(applyLiveRating)
+        val visibleOnly = managedWithRatings.filter { it.isVisible }
+        val prodMap = visibleOnly.associateBy { it.id }
 
-        val cartEntries = cloudCart.mapNotNull { item ->
+        val cartEntries = snap.cart.mapNotNull { item ->
             prodMap[item.productId]?.let { prod -> CartEntry(item, prod) }
         }
+
+        val profile = eng.profile
+        val effectiveName = local.customerNameOverride ?: profile?.name.orEmpty()
+        val effectivePhone = local.customerPhoneOverride ?: profile?.phone.orEmpty()
+        val effectiveAddress = local.deliveryAddressOverride ?: profile?.address.orEmpty()
+            .ifBlank { "الفشن - شارع الجيش، بجوار ميدان المحطة" }
 
         StoreUiState(
             selectedTab = local.selectedTab,
@@ -243,30 +295,133 @@ class StoreViewModel(
             sortOption = local.sortOption,
             offersOnlyFilter = local.offersOnlyFilter,
             showFilterSheet = local.showFilterSheet,
+            showAdminPasswordDialog = local.showAdminPasswordDialog,
+            adminPasswordError = local.adminPasswordError,
             darkThemeEnabled = local.darkThemeEnabled,
             promoCode = local.promoCode,
             promoApplied = local.promoApplied,
             promoError = local.promoError,
-            customerName = local.customerName,
-            customerPhone = local.customerPhone,
-            deliveryAddress = local.deliveryAddress,
+            selectedLoyaltyPoints = local.selectedLoyaltyPoints,
+            customerName = effectiveName,
+            customerPhone = effectivePhone,
+            deliveryAddress = effectiveAddress,
             deliveryNotes = local.deliveryNotes,
             paymentMethod = local.paymentMethod,
-            allProducts = merged,
-            managedProducts = managed,
+            allProducts = visibleOnly,
+            managedProducts = managedWithRatings,
             cartEntries = cartEntries,
-            favoriteIds = cloudFavs.map(CloudFavorite::productId).toSet(),
-            orders = cloudOrders,
+            favoriteIds = snap.favorites,
+            orders = snap.orders,
+            reviewsByProduct = reviewsByProduct,
+            currentUserId = LocalStoreRepository.LOCAL_USER_ID,
+            profileLoaded = true,
+            profile = profile,
+            cloudNotifications = eng.notifications,
+            loyaltySummary = eng.loyaltySummary,
+            loyaltyTransactions = eng.loyaltyTransactions,
             notifications = local.notifications,
-            cloudError = local.cloudError,
             isSubmitting = local.isSubmitting
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000L),
-        initialValue = StoreUiState(customerName = initialDisplayName)
+        initialValue = StoreUiState(profileLoaded = false)
     )
 
+    // Simple Local Registration with explicit policy consent record
+    fun createAccount(name: String, age: Int, address: String, policyVersion: String) {
+        viewModelScope.launch {
+            repository.saveProfile(
+                name = name,
+                age = age,
+                address = address,
+                phone = "",
+                consentAcceptedAt = System.currentTimeMillis(),
+                policyVersion = policyVersion
+            )
+            localState.value = localState.value.copy(
+                customerNameOverride = null,
+                deliveryAddressOverride = null,
+                customerPhoneOverride = null
+            )
+            _toastMessage.tryEmit("مرحباً بك يا $name في متجر الفشن!")
+        }
+    }
+
+    fun acceptUpdatedPolicy(policyVersion: String) {
+        val existing = uiState.value.profile ?: return
+        viewModelScope.launch {
+            repository.saveProfile(
+                name = existing.name,
+                age = existing.age,
+                address = existing.address,
+                phone = existing.phone,
+                consentAcceptedAt = System.currentTimeMillis(),
+                policyVersion = policyVersion
+            )
+            _toastMessage.tryEmit("تم حفظ موافقتك على الإصدار المحدّث للسياسة")
+        }
+    }
+
+    fun updateProfile(name: String, age: Int, address: String, phone: String) {
+        viewModelScope.launch {
+            repository.saveProfile(name = name, age = age, address = address, phone = phone)
+            localState.value = localState.value.copy(
+                customerNameOverride = null,
+                deliveryAddressOverride = null,
+                customerPhoneOverride = null
+            )
+            _toastMessage.tryEmit("تم حفظ بيانات ملفك الشخصي")
+        }
+    }
+
+    fun signOutLocal() {
+        viewModelScope.launch {
+            repository.clearProfile()
+            localState.value = LocalUiState()
+        }
+    }
+
+    fun deleteAllAccountData() {
+        viewModelScope.launch {
+            repository.deleteAllAccountData()
+            localState.value = LocalUiState()
+            _toastMessage.tryEmit("تم حذف حسابك وجميع بياناتك المحلية")
+        }
+    }
+
+    // Hidden Admin Shield & Password Gate
+    fun openAdminPasswordDialog() {
+        localState.value = localState.value.copy(
+            showAdminPasswordDialog = true,
+            adminPasswordError = null
+        )
+    }
+
+    fun dismissAdminPasswordDialog() {
+        localState.value = localState.value.copy(
+            showAdminPasswordDialog = false,
+            adminPasswordError = null
+        )
+    }
+
+    fun submitAdminPassword(input: String): Boolean {
+        return if (AdminAuthHelper.verifyPassword(input)) {
+            localState.value = localState.value.copy(
+                showAdminPasswordDialog = false,
+                adminPasswordError = null,
+                overlayStack = localState.value.overlayStack + OverlayScreen.ProductManagement
+            )
+            true
+        } else {
+            localState.value = localState.value.copy(
+                adminPasswordError = "كلمة المرور غير صحيحة"
+            )
+            false
+        }
+    }
+
+    // Navigation
     fun selectTab(tab: AppTab) {
         localState.value = localState.value.copy(selectedTab = tab, overlayStack = emptyList())
     }
@@ -290,6 +445,23 @@ class StoreViewModel(
         )
     }
 
+    fun openDirectWhatsAppOrder(productId: String, variant: String = "", color: String = "", qty: Int = 1) {
+        localState.value = localState.value.copy(
+            overlayStack = localState.value.overlayStack + OverlayScreen.DirectWhatsAppOrder(
+                productId = productId,
+                variant = variant,
+                color = color,
+                qty = qty
+            )
+        )
+    }
+
+    fun openAiAssistant() {
+        localState.value = localState.value.copy(
+            overlayStack = localState.value.overlayStack + OverlayScreen.AiAssistant
+        )
+    }
+
     fun openOffersList() {
         localState.value = localState.value.copy(
             overlayStack = localState.value.overlayStack + OverlayScreen.OffersList
@@ -308,9 +480,27 @@ class StoreViewModel(
         )
     }
 
-    fun openProductManagement() {
+    fun openOrderTracking() {
         localState.value = localState.value.copy(
-            overlayStack = localState.value.overlayStack + OverlayScreen.ProductManagement
+            overlayStack = localState.value.overlayStack + OverlayScreen.OrderTracking
+        )
+    }
+
+    fun openLoyalty() {
+        localState.value = localState.value.copy(
+            overlayStack = localState.value.overlayStack + OverlayScreen.Loyalty
+        )
+    }
+
+    fun openPrivacyPolicy() {
+        localState.value = localState.value.copy(
+            overlayStack = localState.value.overlayStack + OverlayScreen.PrivacyPolicy
+        )
+    }
+
+    fun openTermsOfUse() {
+        localState.value = localState.value.copy(
+            overlayStack = localState.value.overlayStack + OverlayScreen.TermsOfUse
         )
     }
 
@@ -321,13 +511,67 @@ class StoreViewModel(
         }
     }
 
-    fun markAllNotificationsRead() {
-        localState.value = localState.value.copy(
-            notifications = localState.value.notifications.map { it.copy(isUnread = false) }
-        )
-        _toastMessage.tryEmit("تم تحديد جميع الإشعارات كمقروءة")
+    // Loyalty
+    fun selectLoyaltyRedemption(points: Int) {
+        val balance = uiState.value.loyaltySummary.balance.toInt()
+        if (points > 0 && points > balance) {
+            _toastMessage.tryEmit("رصيدك الحالي لا يكفي لهذا الخصم")
+            return
+        }
+        localState.value = localState.value.copy(selectedLoyaltyPoints = points)
+        if (points > 0) {
+            val discount = LoyaltyRules.rewardOptions.firstOrNull { it.pointsRequired == points }?.discountEgp ?: 0.0
+            _toastMessage.tryEmit("تم تفعيل خصم ${discount.toInt()} ج.م مقابل $points نقطة!")
+        } else {
+            _toastMessage.tryEmit("تم إلغاء استبدال النقاط")
+        }
     }
 
+    // Notifications
+    fun markAllNotificationsRead() {
+        viewModelScope.launch {
+            repository.markAllNotificationsRead()
+            localState.value = localState.value.copy(
+                notifications = localState.value.notifications.map { it.copy(isUnread = false) }
+            )
+            _toastMessage.tryEmit("تم تحديد جميع الإشعارات كمقروءة")
+        }
+    }
+
+    fun markNotificationRead(notificationId: String) {
+        viewModelScope.launch {
+            repository.markNotificationRead(notificationId)
+        }
+    }
+
+    fun sendDailyOfferAlertNow() {
+        val topDeal = uiState.value.allProducts
+            .filter { it.discountPercent != null }
+            .maxByOrNull { it.discountPercent ?: 0 }
+        val title = if (topDeal != null) {
+            "عرض اليوم: خصم ${topDeal.discountPercent}% على ${topDeal.title}"
+        } else {
+            "عروض اليوم الجديدة في متجر الفشن!"
+        }
+        val body = if (topDeal != null) {
+            "اطلب الآن بسعر ${topDeal.price.toInt()} ج.م فقط واكسب نقاط ولاء مع كل طلب."
+        } else {
+            "تصفح أحدث خصومات الملابس والعطور والأجهزة في الفشن."
+        }
+        viewModelScope.launch {
+            repository.addNotification(type = "OFFER", title = title, body = body)
+            _instantAlert.tryEmit(
+                InstantAlertEvent(
+                    channelId = StoreNotificationHelper.CHANNEL_DAILY_OFFERS,
+                    title = title,
+                    body = body
+                )
+            )
+            _toastMessage.tryEmit("تم إرسال تنبيه العرض اليومي الفوري")
+        }
+    }
+
+    // Filters
     fun updateSearchQuery(query: String) {
         localState.value = localState.value.copy(searchQuery = query)
     }
@@ -378,48 +622,38 @@ class StoreViewModel(
         localState.value = localState.value.copy(darkThemeEnabled = enabled)
     }
 
+    // Cart & Favorites
     fun addToCart(product: Product, variant: String? = null, color: String? = null, qty: Int = 1) {
         val chosenVariant = variant ?: product.variants.firstOrNull() ?: "قياسي"
         val chosenColor = color ?: product.colors.firstOrNull() ?: ""
         viewModelScope.launch {
-            val result = firestoreRepository.addToCart(product.id, chosenVariant, chosenColor, qty)
-            result.onSuccess {
-                _toastMessage.tryEmit("تمت إضافة \"${product.title}\" إلى السلة")
-            }.onFailure { err ->
-                _toastMessage.tryEmit("فشلت الإضافة: ${err.localizedMessage ?: "خطأ غير متوقع"}")
-            }
+            repository.addToCart(product.id, chosenVariant, chosenColor, qty)
+            _toastMessage.tryEmit("تمت إضافة \"${product.title}\" إلى السلة")
         }
     }
 
     fun updateCartQuantity(key: String, newQty: Int) {
         viewModelScope.launch {
-            firestoreRepository.updateCartQuantity(key, newQty).onFailure { err ->
-                _toastMessage.tryEmit("تعذر تحديث الكمية: ${err.localizedMessage}")
-            }
+            repository.updateCartQuantity(key, newQty)
         }
     }
 
     fun removeFromCart(key: String) {
         viewModelScope.launch {
-            firestoreRepository.updateCartQuantity(key, 0).onSuccess {
-                _toastMessage.tryEmit("تم حذف المنتج من السلة")
-            }.onFailure { err ->
-                _toastMessage.tryEmit("تعذر الحذف: ${err.localizedMessage}")
-            }
+            repository.updateCartQuantity(key, 0)
+            _toastMessage.tryEmit("تم حذف المنتج من السلة")
         }
     }
 
     fun toggleFavorite(productId: String) {
         val wasFav = productId in uiState.value.favoriteIds
         viewModelScope.launch {
-            firestoreRepository.toggleFavorite(productId, wasFav).onSuccess {
-                _toastMessage.tryEmit(if (wasFav) "تمت الإزالة من المفضلة" else "تم الحفظ في المفضلة")
-            }.onFailure { err ->
-                _toastMessage.tryEmit("تعذر تحديث المفضلة: ${err.localizedMessage}")
-            }
+            repository.toggleFavorite(productId, wasFav)
+            _toastMessage.tryEmit(if (wasFav) "تمت الإزالة من المفضلة" else "تم الحفظ في المفضلة")
         }
     }
 
+    // Promo & Checkout inputs
     fun updatePromoCode(code: String) {
         localState.value = localState.value.copy(promoCode = code, promoError = null)
     }
@@ -442,15 +676,15 @@ class StoreViewModel(
     }
 
     fun updateCustomerName(value: String) {
-        localState.value = localState.value.copy(customerName = value)
+        localState.value = localState.value.copy(customerNameOverride = value)
     }
 
     fun updateCustomerPhone(value: String) {
-        localState.value = localState.value.copy(customerPhone = value)
+        localState.value = localState.value.copy(customerPhoneOverride = value)
     }
 
     fun updateDeliveryAddress(value: String) {
-        localState.value = localState.value.copy(deliveryAddress = value)
+        localState.value = localState.value.copy(deliveryAddressOverride = value)
     }
 
     fun updateDeliveryNotes(value: String) {
@@ -461,7 +695,53 @@ class StoreViewModel(
         localState.value = localState.value.copy(paymentMethod = method)
     }
 
-    fun submitOrder(onSuccess: (String) -> Unit) {
+    // Direct Single-Product WhatsApp Order (saved as AWAITING_WHATSAPP — never confirmed automatically!)
+    fun createPendingDirectWhatsAppOrder(
+        productTitle: String,
+        productDetails: String,
+        customerName: String,
+        customerAddress: String,
+        customerPhone: String,
+        quantity: Int,
+        totalPrice: Double,
+        notes: String,
+        onCreated: (orderId: String) -> Unit
+    ) {
+        val orderNo = "WA-${(1000..9999).random()}"
+        viewModelScope.launch {
+            val profile = uiState.value.profile
+            if (profile != null && customerPhone.isNotBlank() && profile.phone != customerPhone) {
+                repository.saveProfile(profile.name, profile.age, profile.address, customerPhone)
+            }
+            val orderId = repository.createOrder(
+                orderNumber = orderNo,
+                customerName = customerName,
+                customerPhone = customerPhone,
+                deliveryAddress = customerAddress,
+                deliveryNotes = notes,
+                paymentMethod = "طلب مباشر عبر واتساب",
+                promoCode = "",
+                subtotal = totalPrice,
+                discountAmount = 0.0,
+                deliveryFee = 0.0,
+                totalAmount = totalPrice,
+                itemCount = quantity,
+                itemsSummary = "• $productTitle ($productDetails) ×$quantity",
+                status = "AWAITING_WHATSAPP",
+                clearCartAfter = false
+            )
+            onCreated(orderId)
+        }
+    }
+
+    fun confirmDirectOrderSent(orderId: String) {
+        viewModelScope.launch {
+            repository.updateOrderStatus(orderId, "PENDING")
+            _toastMessage.tryEmit("تم تحديث حالة الطلب إلى قيد المعالجة")
+        }
+    }
+
+    fun submitOrder(onSuccess: (orderNo: String, whatsAppMessage: String) -> Unit) {
         val current = uiState.value
         if (current.cartEntries.isEmpty() || current.isSubmitting) return
         val name = current.customerName.trim()
@@ -473,61 +753,137 @@ class StoreViewModel(
         }
 
         val orderNo = "FSN-${(1000..9999).random()}"
-        val summary = current.cartEntries.joinToString("، ") {
+        val promoAppliedCode = if (current.promoApplied) current.promoCode.trim().uppercase() else ""
+        val totalDiscount = current.discountAmount + current.loyaltyDiscountAmount
+        val redeemedPts = current.effectiveLoyaltyPoints
+        val loyaltyDisc = current.loyaltyDiscountAmount
+        val earnedPts = current.estimatedPointsEarned
+        val summary = current.cartEntries.joinToString("\n") {
             val extra = if (it.cloudItem.selectedColor.isNotBlank()) " (${it.cloudItem.selectedVariant}/${it.cloudItem.selectedColor})" else " (${it.cloudItem.selectedVariant})"
-            "${it.product.title}$extra ×${it.quantity}"
+            "• ${it.product.title}$extra ×${it.quantity}"
         }
-        val keys = current.cartEntries.map { it.key }
+        val whatsAppMessage = buildOrderWhatsAppMessage(
+            orderNumber = orderNo,
+            customerName = name,
+            customerPhone = phone,
+            deliveryAddress = address,
+            deliveryNotes = current.deliveryNotes,
+            paymentMethod = current.paymentMethod,
+            promoCode = promoAppliedCode,
+            itemsSummary = summary,
+            subtotal = current.cartSubtotal,
+            discountAmount = totalDiscount,
+            deliveryFee = current.deliveryFee,
+            totalAmount = current.cartTotal
+        )
 
         localState.value = localState.value.copy(isSubmitting = true)
         viewModelScope.launch {
-            val res = firestoreRepository.submitOrder(
+            repository.createOrder(
                 orderNumber = orderNo,
                 customerName = name,
                 customerPhone = phone,
                 deliveryAddress = address,
                 deliveryNotes = current.deliveryNotes,
                 paymentMethod = current.paymentMethod,
-                promoCode = if (current.promoApplied) current.promoCode.trim().uppercase() else "",
+                promoCode = promoAppliedCode,
                 subtotal = current.cartSubtotal,
-                discountAmount = current.discountAmount,
+                discountAmount = totalDiscount,
                 deliveryFee = current.deliveryFee,
                 totalAmount = current.cartTotal,
                 itemCount = current.cartItemCount,
                 itemsSummary = summary,
-                cartKeysToClear = keys
+                status = "PENDING",
+                clearCartAfter = true,
+                loyaltyPointsRedeemed = redeemedPts,
+                loyaltyDiscountAmount = loyaltyDisc,
+                loyaltyPointsEarned = earnedPts
             )
-            localState.value = localState.value.copy(isSubmitting = false)
-            res.onSuccess {
-                localState.value = localState.value.copy(
-                    promoApplied = false,
-                    promoCode = "",
-                    promoError = null,
-                    deliveryNotes = ""
+            localState.value = localState.value.copy(
+                isSubmitting = false,
+                promoApplied = false,
+                promoCode = "",
+                promoError = null,
+                selectedLoyaltyPoints = 0,
+                deliveryNotes = ""
+            )
+            _instantAlert.tryEmit(
+                InstantAlertEvent(
+                    channelId = StoreNotificationHelper.CHANNEL_ORDER_UPDATES,
+                    title = "تم تأكيد طلبك #$orderNo",
+                    body = "حالة الطلب: قيد المعالجة • تم إضافة $earnedPts نقطة ولاء لحسابك!"
                 )
-                _toastMessage.tryEmit("تم تأكيد طلبك بنجاح! رقم الطلب $orderNo")
-                onSuccess(orderNo)
-            }.onFailure { err ->
-                _toastMessage.tryEmit("فشل إرسال الطلب: ${err.localizedMessage ?: "حاول مرة أخرى"}")
-            }
+            )
+            _toastMessage.tryEmit("تم تأكيد طلبك وإضافة $earnedPts نقطة ولاء!")
+            onSuccess(orderNo, whatsAppMessage)
         }
     }
 
     fun advanceOrderStatus(order: CloudOrder) {
         val next = when (order.status) {
-            "PENDING" -> "PREPARING"
-            "PREPARING" -> "DELIVERED"
+            "AWAITING_WHATSAPP" -> "PENDING"
+            "PENDING", "PREPARING" -> "ON_THE_WAY"
+            "ON_THE_WAY" -> "DELIVERED"
             else -> return
         }
         viewModelScope.launch {
-            firestoreRepository.updateOrderStatus(order.id, next).onSuccess {
-                _toastMessage.tryEmit("تم تحديث حالة الطلب #${order.orderNumber}")
-            }.onFailure { err ->
-                _toastMessage.tryEmit("تعذر التحديث: ${err.localizedMessage}")
+            repository.updateOrderStatus(order.id, next)
+            val label = when (next) {
+                "PENDING" -> "قيد المعالجة"
+                "ON_THE_WAY" -> "في الطريق"
+                else -> "تم التوصيل"
             }
+            val title = "تحديث حالة الطلب #${order.orderNumber}"
+            val body = when (next) {
+                "PENDING" -> "تم تسجيل إرسال رسالتك، وطلبك #${order.orderNumber} الآن قيد المعالجة."
+                "ON_THE_WAY" -> "مندوب متجر الفشن في الطريق إليك الآن بالطلب #${order.orderNumber}."
+                else -> "تم توصيل طلبك #${order.orderNumber} بنجاح. نتمنى لك تجربة رائعة!"
+            }
+            repository.addNotification(type = "ORDER", title = title, body = body, orderNumber = order.orderNumber)
+            _instantAlert.tryEmit(
+                InstantAlertEvent(
+                    channelId = StoreNotificationHelper.CHANNEL_ORDER_UPDATES,
+                    title = title,
+                    body = body
+                )
+            )
+            _toastMessage.tryEmit("تم تحديث الطلب #${order.orderNumber} إلى: $label")
         }
     }
 
+    // Reviews
+    fun submitProductReview(
+        productId: String,
+        rating: Int,
+        comment: String,
+        authorNameFallback: String,
+        onDone: () -> Unit
+    ) {
+        val displayAuthor = uiState.value.customerName.trim().ifEmpty {
+            authorNameFallback.trim().ifEmpty { "عميل متجر الفشن" }
+        }
+        viewModelScope.launch {
+            localState.value = localState.value.copy(isSubmitting = true)
+            repository.submitReview(
+                productId = productId,
+                authorName = displayAuthor,
+                rating = rating,
+                comment = comment
+            )
+            localState.value = localState.value.copy(isSubmitting = false)
+            _toastMessage.tryEmit("شكراً لك! تم حفظ تقييمك بنجاح")
+            onDone()
+        }
+    }
+
+    fun deleteProductReview(reviewId: String) {
+        viewModelScope.launch {
+            repository.deleteReview(reviewId)
+            _toastMessage.tryEmit("تم حذف تعليقك")
+        }
+    }
+
+    // Hidden Admin Product CRUD (persisted in Room, updates storefront live!)
     fun saveProduct(
         productId: String?,
         categoryId: CategoryId,
@@ -539,15 +895,17 @@ class StoreViewModel(
         oldPrice: Double?,
         stockQty: Int,
         artType: ProductArtType,
+        imagePath: String?,
         variants: List<String>,
         colors: List<String>,
         featuredOffer: Boolean,
         bestSeller: Boolean,
+        isVisible: Boolean,
         onSaved: () -> Unit
     ) {
         viewModelScope.launch {
             localState.value = localState.value.copy(isSubmitting = true)
-            val res = firestoreRepository.upsertProduct(
+            repository.upsertProduct(
                 productId = productId,
                 categoryId = categoryId,
                 title = title,
@@ -558,28 +916,30 @@ class StoreViewModel(
                 oldPrice = oldPrice,
                 stockQty = stockQty,
                 artType = artType,
+                imagePath = imagePath,
                 variants = variants,
                 colors = colors,
                 featuredOffer = featuredOffer,
-                bestSeller = bestSeller
+                bestSeller = bestSeller,
+                isVisible = isVisible
             )
             localState.value = localState.value.copy(isSubmitting = false)
-            res.onSuccess {
-                _toastMessage.tryEmit(if (productId == null) "تم إضافة المنتج وحفظه في السحابة" else "تم تحديث بيانات المنتج")
-                onSaved()
-            }.onFailure { err ->
-                _toastMessage.tryEmit("فشل حفظ المنتج: ${err.localizedMessage}")
-            }
+            _toastMessage.tryEmit(if (productId == null) "تم إضافة المنتج وتحديث المتجر فوراً" else "تم حفظ تعديلات المنتج بنجاح")
+            onSaved()
+        }
+    }
+
+    fun toggleProductVisibility(product: Product, visible: Boolean) {
+        viewModelScope.launch {
+            repository.toggleProductVisibility(product, visible)
+            _toastMessage.tryEmit(if (visible) "تم إظهار \"${product.title}\" للعملاء" else "تم إخفاء \"${product.title}\" عن العملاء")
         }
     }
 
     fun deleteProduct(productId: String) {
         viewModelScope.launch {
-            firestoreRepository.deleteProduct(productId).onSuccess {
-                _toastMessage.tryEmit("تم حذف المنتج نهائياً")
-            }.onFailure { err ->
-                _toastMessage.tryEmit("تعذر حذف المنتج: ${err.localizedMessage}")
-            }
+            repository.deleteProduct(productId)
+            _toastMessage.tryEmit("تم حذف المنتج نهائياً من المتجر")
         }
     }
 }

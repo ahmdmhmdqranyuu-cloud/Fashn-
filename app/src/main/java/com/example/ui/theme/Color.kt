@@ -8,6 +8,7 @@ val BrandOrangeBright = Color(0xFFFF8C1A)
 val BrandOrangeDeep = Color(0xFFE05200)
 val BrandOrangeSoft = Color(0xFFFFEDE0)
 val BrandGoldAccent = Color(0xFFFFB020)
+val BrandGoldSoft = Color(0xFFFFF4D6)
 
 // Light warm cream surfaces
 val WarmBackground = Color(0xFFFBF8F4)
@@ -19,6 +20,10 @@ val TextSecondary = Color(0xFF6B6662)
 val TextMuted = Color(0xFF96908A)
 val SuccessGreen = Color(0xFF1B8A5A)
 val SuccessGreenSoft = Color(0xFFE2F6EC)
+val InfoBlue = Color(0xFF1565C0)
+val InfoBlueSoft = Color(0xFFE3F2FD)
+val WhatsAppGreen = Color(0xFF1FA855)
+val WhatsAppGreenSoft = Color(0xFFE7F9EE)
 val BadgeRed = Color(0xFFFF4D3D)
 
 // Dark theme equivalents

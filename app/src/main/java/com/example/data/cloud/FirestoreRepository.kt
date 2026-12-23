@@ -115,16 +115,120 @@ data class CloudOrder(
     val totalAmount: Double = 0.0,
     val itemCount: Long = 1L,
     val itemsSummary: String = "",
+    val loyaltyPointsRedeemed: Long = 0L,
+    val loyaltyDiscountAmount: Double = 0.0,
+    val loyaltyPointsEarned: Long = 0L,
     val status: String = "PENDING",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
+    fun trackingStageIndex(): Int = when (status) {
+        "AWAITING_WHATSAPP", "PENDING", "PREPARING" -> 0
+        "ON_THE_WAY" -> 1
+        "DELIVERED" -> 2
+        else -> -1
+    }
+
     fun statusArabic(): String = when (status) {
-        "PENDING" -> "تم الاستلام"
-        "PREPARING" -> "قيد التجهيز"
+        "AWAITING_WHATSAPP" -> "بانتظار إرسال واتساب"
+        "PENDING", "PREPARING" -> "قيد المعالجة"
+        "ON_THE_WAY" -> "في الطريق"
         "DELIVERED" -> "تم التوصيل"
         "CANCELLED" -> "ملغي"
-        else -> "قيد التجهيز"
+        else -> "قيد المعالجة"
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class CloudProductReview(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val productId: String = "",
+    val authorName: String = "",
+    val rating: Long = 5L,
+    val comment: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class CloudNotification(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val type: String = "OFFER", // OFFER | ORDER | LOYALTY
+    val title: String = "",
+    val body: String = "",
+    val orderNumber: String = "",
+    val read: Boolean = false,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class CloudLoyaltySummary(
+    @DocumentId val id: String = "summary",
+    val userId: String = "",
+    val balance: Long = 0L,
+    val totalEarned: Long = 0L,
+    val totalRedeemed: Long = 0L,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun tierName(): String = when {
+        totalEarned >= 1000 -> "ماسي"
+        totalEarned >= 500 -> "ذهبي"
+        totalEarned >= 200 -> "فضي"
+        else -> "برونزي"
+    }
+
+    fun nextTierTarget(): Long = when {
+        totalEarned >= 1000 -> 1000L
+        totalEarned >= 500 -> 1000L
+        totalEarned >= 200 -> 500L
+        else -> 200L
+    }
+
+    fun nextTierName(): String = when {
+        totalEarned >= 1000 -> "أعلى مستوى"
+        totalEarned >= 500 -> "ماسي"
+        totalEarned >= 200 -> "ذهبي"
+        else -> "فضي"
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class CloudLoyaltyTransaction(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val type: String = "EARN", // EARN | REDEEM
+    val points: Long = 0L,
+    val title: String = "",
+    val orderNumber: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+data class LoyaltyRewardOption(
+    val pointsRequired: Int,
+    val discountEgp: Double,
+    val label: String
+)
+
+object LoyaltyRules {
+    const val EGP_PER_POINT = 10.0
+    const val MIN_POINTS_PER_ORDER = 10
+    val rewardOptions = listOf(
+        LoyaltyRewardOption(100, 25.0, "خصم 25 ج.م"),
+        LoyaltyRewardOption(200, 50.0, "خصم 50 ج.م"),
+        LoyaltyRewardOption(400, 100.0, "خصم 100 ج.م"),
+        LoyaltyRewardOption(600, 150.0, "خصم 150 ج.م")
+    )
+
+    fun pointsEarnedForOrder(subtotalAfterDiscounts: Double): Int {
+        return (subtotalAfterDiscounts / EGP_PER_POINT).toInt().coerceAtLeast(MIN_POINTS_PER_ORDER)
     }
 }
 
@@ -460,7 +564,10 @@ class FirestoreRepository(
         totalAmount: Double,
         itemCount: Int,
         itemsSummary: String,
-        cartKeysToClear: List<String>
+        cartKeysToClear: List<String>,
+        loyaltyPointsRedeemed: Int = 0,
+        loyaltyDiscountAmount: Double = 0.0,
+        loyaltyPointsEarned: Int = 0
     ): Result<String> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauth"}/orders"
         return try {
@@ -468,6 +575,17 @@ class FirestoreRepository(
             require(customerName.isNotBlank()) { "الاسم مطلوب" }
             require(customerPhone.isNotBlank()) { "رقم الهاتف مطلوب" }
             require(deliveryAddress.isNotBlank()) { "عنوان التوصيل مطلوب" }
+
+            val loyaltyRef = userDoc(uid).collection("loyalty").document("summary")
+            val existingLoyaltySnap = loyaltyRef.get().await()
+            val curBalance = existingLoyaltySnap.getLong("balance") ?: 0L
+            val curEarned = existingLoyaltySnap.getLong("totalEarned") ?: 0L
+            val curRedeemed = existingLoyaltySnap.getLong("totalRedeemed") ?: 0L
+            val safeRedeemed = loyaltyPointsRedeemed.toLong().coerceIn(0L, curBalance)
+            val safeEarned = loyaltyPointsEarned.toLong().coerceAtLeast(0L)
+            val newBalance = (curBalance - safeRedeemed + safeEarned).coerceAtLeast(0L)
+            val newEarned = (curEarned + safeEarned).coerceAtLeast(0L)
+            val newRedeemed = (curRedeemed + safeRedeemed).coerceAtLeast(0L)
 
             val orderRef = userDoc(uid).collection("orders").document()
             docPath = orderRef.path
@@ -487,12 +605,87 @@ class FirestoreRepository(
                 "totalAmount" to totalAmount.coerceAtLeast(0.0),
                 "itemCount" to itemCount.coerceIn(1, 999).toLong(),
                 "itemsSummary" to itemsSummary.take(2000),
+                "loyaltyPointsRedeemed" to safeRedeemed,
+                "loyaltyDiscountAmount" to loyaltyDiscountAmount.coerceAtLeast(0.0),
+                "loyaltyPointsEarned" to safeEarned,
                 "status" to "PENDING",
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             ).filterValues { it != null }
 
             batch.set(orderRef, payload)
+
+            // Atomic Loyalty Summary update
+            if (existingLoyaltySnap.exists()) {
+                batch.update(
+                    loyaltyRef,
+                    mapOf(
+                        "balance" to newBalance,
+                        "totalEarned" to newEarned,
+                        "totalRedeemed" to newRedeemed,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            } else {
+                batch.set(
+                    loyaltyRef,
+                    mapOf(
+                        "userId" to uid,
+                        "balance" to newBalance,
+                        "totalEarned" to newEarned,
+                        "totalRedeemed" to newRedeemed,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+
+            // Atomic Loyalty Ledger entries
+            val txCol = userDoc(uid).collection("loyaltyTransactions")
+            if (safeRedeemed > 0L) {
+                batch.set(
+                    txCol.document(),
+                    mapOf(
+                        "userId" to uid,
+                        "type" to "REDEEM",
+                        "points" to safeRedeemed,
+                        "title" to "استبدال خصم في طلب #$orderNumber",
+                        "orderNumber" to orderNumber.take(40),
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+            if (safeEarned > 0L) {
+                batch.set(
+                    txCol.document(),
+                    mapOf(
+                        "userId" to uid,
+                        "type" to "EARN",
+                        "points" to safeEarned,
+                        "title" to "مكافأة طلب #$orderNumber",
+                        "orderNumber" to orderNumber.take(40),
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+
+            // Atomic Order Confirmation Notification
+            val notifRef = userDoc(uid).collection("notifications").document()
+            val loyaltyNote = if (safeEarned > 0L) " وتم إضافة $safeEarned نقطة ولاء لحسابك!" else ""
+            batch.set(
+                notifRef,
+                mapOf(
+                    "userId" to uid,
+                    "type" to "ORDER",
+                    "title" to "تم استلام طلبك #$orderNumber",
+                    "body" to "طلبك الآن قيد المعالجة وسيتم تجهيزه للتوصيل سريعاً.$loyaltyNote",
+                    "orderNumber" to orderNumber.take(40),
+                    "read" to false,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+
             val cartCol = userDoc(uid).collection("cart")
             cartKeysToClear.forEach { key ->
                 batch.delete(cartCol.document(safeDocId(key)))
@@ -526,5 +719,242 @@ class FirestoreRepository(
             handleFirestoreError(e, OperationType.UPDATE, docPath)
             Result.failure(e)
         }
+    }
+
+    fun observeAllReviews(currentUserId: String): Flow<List<CloudProductReview>> = flow {
+        val path = "productReviews"
+        emitAll(
+            db.collection(path)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(CloudProductReview::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .catch { error ->
+                    val fsErr = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (fsErr == null && error is CancellationException) throw error
+                    if (auth.currentUser?.uid == currentUserId) {
+                        handleFirestoreError(fsErr ?: error, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    suspend fun submitProductReview(
+        productId: String,
+        authorName: String,
+        rating: Int,
+        comment: String
+    ): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(
+            IllegalStateException("يجب تسجيل الدخول بحساب Google أولاً")
+        )
+        val reviewId = safeDocId("rev_${productId}_${uid}")
+        val docRef = db.collection("productReviews").document(reviewId)
+        val docPath = docRef.path
+        return try {
+            val cleanAuthor = authorName.trim().ifEmpty { "عميل متجر الفشن" }.take(80)
+            val cleanComment = comment.trim().take(600)
+            require(cleanComment.isNotEmpty()) { "يرجى كتابة تعليقك على المنتج" }
+            val safeRating = rating.coerceIn(1, 5).toLong()
+
+            val existing = docRef.get().await()
+            if (existing.exists()) {
+                docRef.update(
+                    mapOf(
+                        "authorName" to cleanAuthor,
+                        "rating" to safeRating,
+                        "comment" to cleanComment,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                docRef.set(
+                    mapOf(
+                        "userId" to uid,
+                        "productId" to productId.take(128),
+                        "authorName" to cleanAuthor,
+                        "rating" to safeRating,
+                        "comment" to cleanComment,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteProductReview(reviewId: String): Result<Unit> {
+        val docRef = db.collection("productReviews").document(safeDocId(reviewId))
+        val docPath = docRef.path
+        return try {
+            requireUserId()
+            docRef.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    fun observeNotifications(userId: String): Flow<List<CloudNotification>> = flow {
+        val path = "users/$userId/notifications"
+        emitAll(
+            userDoc(userId).collection("notifications")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(CloudNotification::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .catch { error ->
+                    val fsErr = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (fsErr == null && error is CancellationException) throw error
+                    if (auth.currentUser?.uid == userId) {
+                        handleFirestoreError(fsErr ?: error, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    suspend fun addNotification(
+        type: String,
+        title: String,
+        body: String,
+        orderNumber: String = "",
+        customDocId: String? = null
+    ): Result<Unit> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauth"}/notifications"
+        return try {
+            val uid = requireUserId()
+            val col = userDoc(uid).collection("notifications")
+            val docRef = if (customDocId != null) col.document(safeDocId(customDocId)) else col.document()
+            docPath = docRef.path
+            val payload = mutableMapOf<String, Any?>(
+                "userId" to uid,
+                "type" to if (type in listOf("OFFER", "ORDER", "LOYALTY")) type else "OFFER",
+                "title" to title.trim().take(140),
+                "body" to body.trim().take(500),
+                "orderNumber" to orderNumber.trim().takeIf { it.isNotBlank() }?.take(40),
+                "read" to false,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            ).filterValues { it != null }
+            docRef.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun markNotificationRead(notificationId: String): Result<Unit> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauth"}/notifications/$notificationId"
+        return try {
+            val uid = requireUserId()
+            val docRef = userDoc(uid).collection("notifications").document(safeDocId(notificationId))
+            docPath = docRef.path
+            docRef.update(
+                mapOf(
+                    "read" to true,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun markAllNotificationsRead(unreadIds: List<String>): Result<Unit> {
+        if (unreadIds.isEmpty()) return Result.success(Unit)
+        var docPath = "users/${auth.currentUser?.uid ?: "unauth"}/notifications"
+        return try {
+            val uid = requireUserId()
+            val col = userDoc(uid).collection("notifications")
+            val batch = db.batch()
+            unreadIds.forEach { id ->
+                batch.update(
+                    col.document(safeDocId(id)),
+                    mapOf(
+                        "read" to true,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    fun observeLoyaltySummary(userId: String): Flow<CloudLoyaltySummary> = flow {
+        val path = "users/$userId/loyalty/summary"
+        emitAll(
+            userDoc(userId).collection("loyalty").document("summary")
+                .snapshots()
+                .map { snap ->
+                    if (snap.exists()) {
+                        snap.toObject(CloudLoyaltySummary::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                            ?: CloudLoyaltySummary(userId = userId)
+                    } else {
+                        CloudLoyaltySummary(userId = userId)
+                    }
+                }
+                .catch { error ->
+                    val fsErr = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (fsErr == null && error is CancellationException) throw error
+                    if (auth.currentUser?.uid == userId) {
+                        handleFirestoreError(fsErr ?: error, OperationType.GET, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    fun observeLoyaltyTransactions(userId: String): Flow<List<CloudLoyaltyTransaction>> = flow {
+        val path = "users/$userId/loyaltyTransactions"
+        emitAll(
+            userDoc(userId).collection("loyaltyTransactions")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(CloudLoyaltyTransaction::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .catch { error ->
+                    val fsErr = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (fsErr == null && error is CancellationException) throw error
+                    if (auth.currentUser?.uid == userId) {
+                        handleFirestoreError(fsErr ?: error, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
     }
 }

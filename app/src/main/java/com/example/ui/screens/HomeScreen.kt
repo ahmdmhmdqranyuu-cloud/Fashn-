@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -9,17 +13,29 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.CatalogData
@@ -34,6 +50,9 @@ import com.example.ui.components.ProductCard
 import com.example.ui.components.PromoBannerCarousel
 import com.example.ui.components.SearchAndFilterBar
 import com.example.ui.components.SectionHeader
+import com.example.ui.theme.BrandOrange
+import com.example.ui.theme.BrandOrangeBright
+import com.example.ui.theme.BrandOrangeDeep
 
 @Composable
 fun HomeScreen(
@@ -48,6 +67,8 @@ fun HomeScreen(
     onProductClick: (String) -> Unit,
     onToggleFavorite: (String) -> Unit,
     onQuickAdd: (Product) -> Unit,
+    onAdminShieldDoubleTap: () -> Unit,
+    onOpenAiAssistant: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val featuredOffers = uiState.allProducts.filter { it.isFeaturedOffer }
@@ -56,15 +77,16 @@ fun HomeScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(bottom = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
         item(key = "header") {
             BrandHeader(
                 cartCount = uiState.cartItemCount,
                 hasUnreadNotifications = uiState.hasUnreadNotifications,
                 onCartClick = onCartClick,
-                onNotificationsClick = onNotificationsClick
+                onNotificationsClick = onNotificationsClick,
+                onAdminShieldDoubleTap = onAdminShieldDoubleTap
             )
         }
 
@@ -127,15 +149,82 @@ fun HomeScreen(
             }
         } else {
             item(key = "promo_carousel") {
-                Spacer(modifier = Modifier.height(2.dp))
                 PromoBannerCarousel(
                     banners = CatalogData.banners,
                     onBannerClick = onBannerClick
                 )
             }
 
+            item(key = "ai_assistant_card") {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, BrandOrange.copy(alpha = 0.35f)),
+                    shadowElevation = 2.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(onClick = onOpenAiAssistant)
+                        .testTag("home_ai_assistant_card")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(
+                                        BrandOrange.copy(alpha = 0.12f),
+                                        BrandOrangeBright.copy(alpha = 0.04f)
+                                    )
+                                )
+                            )
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(
+                                    Brush.linearGradient(listOf(BrandOrangeDeep, BrandOrangeBright))
+                                )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = "المساعد الذكي",
+                                tint = Color.White,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "المساعد الذكي للتسوق",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = BrandOrangeDeep,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "اقتراحات ذكية لأفضل المنتجات والعروض حسب ميزانيتك",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = BrandOrange,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+
             item(key = "categories_header") {
-                Spacer(modifier = Modifier.height(2.dp))
                 SectionHeader(
                     title = stringResource(R.string.section_categories),
                     actionLabel = stringResource(R.string.view_all),
@@ -148,7 +237,7 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     row.forEach { category ->
                         CategoryCard(
@@ -157,11 +246,11 @@ fun HomeScreen(
                             modifier = Modifier.weight(1f)
                         )
                     }
+                    if (row.size == 1) Spacer(modifier = Modifier.weight(1f))
                 }
             }
 
             item(key = "offers_header") {
-                Spacer(modifier = Modifier.height(4.dp))
                 SectionHeader(
                     title = stringResource(R.string.section_offers),
                     actionLabel = stringResource(R.string.view_all),
@@ -172,7 +261,7 @@ fun HomeScreen(
             item(key = "offers_row") {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(featuredOffers, key = { it.id }) { product ->
                         ProductCard(
@@ -181,14 +270,13 @@ fun HomeScreen(
                             onProductClick = { onProductClick(product.id) },
                             onToggleFavorite = { onToggleFavorite(product.id) },
                             onQuickAdd = { onQuickAdd(product) },
-                            modifier = Modifier.width(166.dp)
+                            modifier = Modifier.width(154.dp)
                         )
                     }
                 }
             }
 
             item(key = "best_sellers_header") {
-                Spacer(modifier = Modifier.height(4.dp))
                 SectionHeader(
                     title = "الأكثر مبيعاً في الفشن",
                     actionLabel = stringResource(R.string.view_all),

@@ -31,6 +31,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -119,12 +121,32 @@ fun OffersListScreen(
 
 @Composable
 fun NotificationsScreen(
-    notifications: List<StoreNotification>,
+    cloudNotifications: List<com.example.data.cloud.CloudNotification>,
+    fallbackNotifications: List<StoreNotification>,
     onBack: () -> Unit,
     onMarkAllRead: () -> Unit,
+    onNotificationClick: (com.example.data.cloud.CloudNotification) -> Unit,
+    onSendDailyOfferAlert: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var hasPermission by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf(
+            com.example.util.StoreNotificationHelper.hasNotificationPermission(context)
+        )
+    }
+    val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasPermission = granted || com.example.util.StoreNotificationHelper.hasNotificationPermission(context)
+    }
+
+    var selectedType by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("ALL") }
+    val filteredCloud = androidx.compose.runtime.remember(cloudNotifications, selectedType) {
+        if (selectedType == "ALL") cloudNotifications
+        else cloudNotifications.filter { it.type == selectedType }
+    }
 
     Column(
         modifier = modifier
@@ -144,14 +166,117 @@ fun NotificationsScreen(
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.cd_back))
                 }
                 Text(
-                    text = "الإشعارات",
+                    text = "الإشعارات الفورية",
                     style = MaterialTheme.typography.headlineSmall
                 )
             }
-            TextButton(onClick = onMarkAllRead) {
+            TextButton(onClick = onMarkAllRead, modifier = Modifier.testTag("notifications_mark_all_read")) {
                 Icon(Icons.Rounded.DoneAll, null, tint = BrandOrange, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.size(4.dp))
                 Text("قراءة الكل", color = BrandOrange, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        // Permission & Daily Offer Alert Banner
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (!hasPermission && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = com.example.ui.theme.BrandGoldSoft,
+                    border = BorderStroke(1.dp, com.example.ui.theme.BrandGoldAccent.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.NotificationsActive,
+                            contentDescription = null,
+                            tint = com.example.ui.theme.BrandOrangeDeep,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "فعّل الإشعارات الفورية",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                            )
+                            Text(
+                                text = "لتصلك تنبيهات العروض اليومية وحالة طلباتك مباشرة",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        androidx.compose.material3.Button(
+                            onClick = {
+                                permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = BrandOrange),
+                            modifier = Modifier
+                                .height(44.dp)
+                                .testTag("enable_notifications_button")
+                        ) {
+                            Text("تفعيل", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
+            androidx.compose.material3.OutlinedButton(
+                onClick = {
+                    if (!hasPermission && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                        permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                    onSendDailyOfferAlert()
+                },
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, BrandOrange.copy(alpha = 0.5f)),
+                colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                    contentColor = com.example.ui.theme.BrandOrangeDeep
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("trigger_daily_offer_alert_button")
+            ) {
+                Icon(Icons.Rounded.LocalOffer, null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.size(8.dp))
+                Text("إرسال تنبيه العرض اليومي الآن", fontWeight = FontWeight.Bold)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Filter chips
+        androidx.compose.foundation.lazy.LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            val filters = listOf(
+                "ALL" to "الكل",
+                "ORDER" to "تحديثات الطلبات",
+                "OFFER" to "العروض اليومية",
+                "LOYALTY" to "نقاط الولاء"
+            )
+            items(filters) { (key, label) ->
+                val isSelected = selectedType == key
+                androidx.compose.material3.FilterChip(
+                    selected = isSelected,
+                    onClick = { selectedType = key },
+                    label = { Text(label, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium) },
+                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = BrandOrange,
+                        selectedLabelColor = androidx.compose.ui.graphics.Color.White
+                    )
+                )
             }
         }
 
@@ -160,64 +285,143 @@ fun NotificationsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            items(notifications, key = { it.id }) { item ->
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = if (item.isUnread) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.Top
+            if (filteredCloud.isNotEmpty()) {
+                items(filteredCloud, key = { it.id }) { item ->
+                    val (bgTint, iconTint) = when (item.type) {
+                        "ORDER" -> com.example.ui.theme.InfoBlueSoft to com.example.ui.theme.InfoBlue
+                        "LOYALTY" -> com.example.ui.theme.BrandGoldSoft to com.example.ui.theme.BrandOrangeDeep
+                        else -> MaterialTheme.colorScheme.primaryContainer to BrandOrange
+                    }
+                    val typeLabel = when (item.type) {
+                        "ORDER" -> "تحديث طلب"
+                        "LOYALTY" -> "مكافأة ولاء"
+                        else -> "عرض يومي"
+                    }
+                    val dateText = androidx.compose.runtime.remember(item.createdAt) {
+                        item.createdAt?.toDate()?.let { date ->
+                            java.text.SimpleDateFormat("d MMM • hh:mm a", java.util.Locale("ar")).format(date)
+                        } ?: "الآن"
+                    }
+
+                    Surface(
+                        onClick = { onNotificationClick(item) },
+                        shape = RoundedCornerShape(18.dp),
+                        color = if (!item.read) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f) else MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer)
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.Top
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.NotificationsActive,
-                                contentDescription = null,
-                                tint = BrandOrange,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(bgTint)
                             ) {
-                                Text(
-                                    text = item.title,
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    modifier = Modifier.weight(1f)
+                                Icon(
+                                    imageVector = if (item.type == "OFFER") Icons.Rounded.LocalOffer else Icons.Rounded.NotificationsActive,
+                                    contentDescription = null,
+                                    tint = iconTint,
+                                    modifier = Modifier.size(22.dp)
                                 )
-                                if (item.isUnread) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(CircleShape)
-                                            .background(BadgeRed)
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = item.title,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (!item.read) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(8.dp)
+                                                .clip(CircleShape)
+                                                .background(BadgeRed)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = item.body,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = typeLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = iconTint
+                                    )
+                                    Text(
+                                        text = dateText,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = item.body,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = item.timeAgo,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = BrandOrange
-                            )
+                        }
+                    }
+                }
+            }
+
+            if (selectedType == "ALL" || (selectedType == "OFFER" && filteredCloud.isEmpty())) {
+                items(fallbackNotifications, key = { "default_${it.id}" }) { item ->
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.NotificationsActive,
+                                    contentDescription = null,
+                                    tint = BrandOrange,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = item.title,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = item.body,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = item.timeAgo,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = BrandOrange
+                                )
+                            }
                         }
                     }
                 }
@@ -225,3 +429,4 @@ fun NotificationsScreen(
         }
     }
 }
+

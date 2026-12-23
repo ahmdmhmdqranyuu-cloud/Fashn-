@@ -1,0 +1,223 @@
+package com.example.util
+
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.net.Uri
+import androidx.core.content.FileProvider
+import com.example.R
+import com.example.data.CatalogData
+import com.example.data.model.CategoryId
+import com.example.data.model.Product
+import com.example.data.model.ProductArtType
+import com.example.ui.components.formatEgp
+import java.io.File
+import java.io.FileOutputStream
+
+object ProductShareHelper {
+
+    const val DEEP_LINK_SCHEME = "alfashnstore"
+    const val DEEP_LINK_HOST = "product"
+
+    fun buildProductDeepLink(productId: String): String {
+        val cleanId = Uri.encode(productId.trim())
+        return "$DEEP_LINK_SCHEME://$DEEP_LINK_HOST/$cleanId"
+    }
+
+    fun extractProductIdFromUri(uri: Uri?): String? {
+        if (uri == null) return null
+        if (uri.scheme != DEEP_LINK_SCHEME || uri.host != DEEP_LINK_HOST) return null
+        val id = uri.pathSegments.firstOrNull()?.trim().orEmpty()
+        return id.ifEmpty { null }
+    }
+
+    fun buildProductShareText(product: Product): String = buildString {
+        val categoryTitle = CatalogData.categoryById(product.categoryId).title
+        val priceLine = if (product.oldPrice != null && product.oldPrice > product.price) {
+            "السعر: ${formatEgp(product.price)} (بدلاً من ${formatEgp(product.oldPrice)})"
+        } else {
+            "السعر: ${formatEgp(product.price)}"
+        }
+        val cleanDescription = product.description.trim().take(220)
+        val link = buildProductDeepLink(product.id)
+
+        appendLine("🛍️ ${product.title}")
+        appendLine("القسم: $categoryTitle")
+        appendLine(priceLine)
+        if (cleanDescription.isNotBlank()) {
+            appendLine()
+            appendLine(cleanDescription)
+        }
+        appendLine()
+        appendLine("افتح المنتج مباشرة داخل متجر الفشن:")
+        append(link)
+    }
+
+    fun buildTextShareIntent(product: Product): Intent {
+        val text = buildProductShareText(product)
+        return Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, product.title)
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+    }
+
+    fun buildImageAndTextShareIntent(context: Context, product: Product, imageUri: Uri): Intent {
+        val text = buildProductShareText(product)
+        return Intent(Intent.ACTION_SEND).apply {
+            type = "image/jpeg"
+            putExtra(Intent.EXTRA_SUBJECT, product.title)
+            putExtra(Intent.EXTRA_TEXT, text)
+            putExtra(Intent.EXTRA_STREAM, imageUri)
+            clipData = ClipData.newUri(context.contentResolver, product.title, imageUri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
+
+    fun shareProduct(context: Context, product: Product): Boolean {
+        val shareIntent = runCatching {
+            val imageUri = resolveShareableImageUri(context, product)
+            if (imageUri != null) {
+                buildImageAndTextShareIntent(context, product, imageUri)
+            } else {
+                buildTextShareIntent(product)
+            }
+        }.getOrElse {
+            buildTextShareIntent(product)
+        }
+
+        val chooser = Intent.createChooser(shareIntent, "مشاركة ${product.title}").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (shareIntent.hasExtra(Intent.EXTRA_STREAM)) {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
+
+        return try {
+            context.startActivity(chooser)
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        } catch (_: Exception) {
+            // Fallback to text-only share if target app rejects image stream
+            runCatching {
+                val fallback = Intent.createChooser(buildTextShareIntent(product), "مشاركة ${product.title}").apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(fallback)
+                true
+            }.getOrDefault(false)
+        }
+    }
+
+    fun resolveShareableImageUri(context: Context, product: Product): Uri? {
+        return runCatching {
+            val shareDir = File(context.cacheDir, "shared_images").apply { mkdirs() }
+            val safeName = product.id.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+            val targetFile = File(shareDir, "share_${safeName}.jpg")
+
+            val customFile = product.imagePath?.takeIf { it.isNotBlank() }?.let { File(it) }
+            if (customFile != null && customFile.exists() && customFile.canRead()) {
+                customFile.inputStream().use { input ->
+                    FileOutputStream(targetFile).use { output -> input.copyTo(output) }
+                }
+            } else {
+                val bitmap = loadDrawableForShare(context, product)
+                    ?: renderFallbackProductCardBitmap(product)
+                FileOutputStream(targetFile).use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
+                }
+                if (!bitmap.isRecycled) bitmap.recycle()
+            }
+
+            FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                targetFile
+            )
+        }.getOrNull()
+    }
+
+    private fun loadDrawableForShare(context: Context, product: Product): Bitmap? {
+        val resId = when (product.artType) {
+            ProductArtType.PHARMACY_BOTTLE,
+            ProductArtType.PHARMACY_VITAMINS,
+            ProductArtType.PHARMACY_CREAM -> R.drawable.img_cat_pharmacy_1798018128646
+            ProductArtType.FOOD_BURGER,
+            ProductArtType.FOOD_PIZZA,
+            ProductArtType.FOOD_JUICE -> R.drawable.img_cat_food_1798018130350
+            ProductArtType.CLOTHES_TSHIRT,
+            ProductArtType.CLOTHES_JEANS,
+            ProductArtType.CLOTHES_SNEAKER -> R.drawable.img_cat_clothes_1798018131208
+            ProductArtType.PERFUME_AMBER,
+            ProductArtType.PERFUME_JEWELRY,
+            ProductArtType.PERFUME_WATCH -> R.drawable.img_cat_perfumes_1798018132147
+            ProductArtType.DETERGENT_LIQUID,
+            ProductArtType.DETERGENT_POWDER,
+            ProductArtType.DETERGENT_SPRAY -> R.drawable.img_cat_detergents_1798052563795
+            ProductArtType.COSMETICS_SKINCARE,
+            ProductArtType.COSMETICS_MAKEUP,
+            ProductArtType.COSMETICS_HAIRCARE -> R.drawable.img_cat_cosmetics_1798052563812
+            ProductArtType.MOBILE_EARBUDS,
+            ProductArtType.MOBILE_CHARGER,
+            ProductArtType.MOBILE_PHONE_CASE,
+            ProductArtType.APPLIANCE_FRIDGE,
+            ProductArtType.APPLIANCE_WASHER,
+            ProductArtType.APPLIANCE_MICROWAVE -> return null
+        }
+        return BitmapFactory.decodeResource(context.resources, resId)
+    }
+
+    private fun renderFallbackProductCardBitmap(product: Product): Bitmap {
+        val width = 800
+        val height = 600
+        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, width.toFloat(), height.toFloat(),
+                if (product.categoryId == CategoryId.MOBILE_ACCESSORIES) Color.parseColor("#E8E6FF") else Color.parseColor("#DCF0FF"),
+                if (product.categoryId == CategoryId.MOBILE_ACCESSORIES) Color.parseColor("#C7C2FF") else Color.parseColor("#B2DBFF"),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
+
+        val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FF6B00") }
+        canvas.drawRoundRect(60f, 60f, 320f, 130f, 35f, 35f, badgePaint)
+
+        val badgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 36f
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        canvas.drawText("متجر الفشن", 190f, 108f, badgeTextPaint)
+
+        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#1E1E24")
+            textSize = 44f
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        canvas.drawText(product.title.take(32), width / 2f, height * 0.52f, titlePaint)
+
+        val pricePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#E65100")
+            textSize = 52f
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        canvas.drawText(formatEgp(product.price), width / 2f, height * 0.68f, pricePaint)
+        return bmp
+    }
+}

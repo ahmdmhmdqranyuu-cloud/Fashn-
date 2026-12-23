@@ -195,7 +195,12 @@ test("Orders enforce terminal status locking and forbid delete", async () => {
     )
   );
 
-  // Transition to DELIVERED allowed
+  // Transition to ON_THE_WAY then DELIVERED allowed
+  await assertSucceeds(orderRef.update({
+    status: "ON_THE_WAY",
+    updatedAt: new Date(Date.now() - 1500),
+  }));
+
   await assertSucceeds(orderRef.update({
     status: "DELIVERED",
     updatedAt: new Date(Date.now() - 1000),
@@ -210,3 +215,118 @@ test("Orders enforce terminal status locking and forbid delete", async () => {
   // Delete forbidden
   await assertFails(orderRef.delete());
 });
+
+test("Product reviews allow shared reads by signed-in users and strict author writes", async () => {
+  const unauth = testEnv.unauthenticatedContext().firestore();
+  const alice = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bob = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = new Date(Date.now() - 4000);
+  const reviewRef = alice.collection("productReviews").doc("rev_cl1_alice");
+
+  await assertFails(unauth.collection("productReviews").get());
+
+  await assertSucceeds(reviewRef.set({
+    userId: ALICE_UID,
+    productId: "cl_1",
+    authorName: "أحمد",
+    rating: 5,
+    comment: "خامة ممتازة جداً والتوصيل سريع",
+    createdAt: now,
+    updatedAt: now,
+  }));
+
+  // Out-of-range rating rejected
+  await assertFails(
+    alice.collection("productReviews").doc("rev_bad").set({
+      userId: ALICE_UID,
+      productId: "cl_1",
+      authorName: "أحمد",
+      rating: 6,
+      comment: "سيئ",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Bob can read but cannot edit or delete Alice's review
+  await assertSucceeds(bob.collection("productReviews").get());
+  await assertFails(bob.collection("productReviews").doc("rev_cl1_alice").update({
+    rating: 1,
+    comment: "تلاعب",
+    updatedAt: new Date(Date.now() - 1000),
+  }));
+  await assertFails(bob.collection("productReviews").doc("rev_cl1_alice").delete());
+
+  // Alice can update her own review but cannot change productId or createdAt
+  await assertSucceeds(reviewRef.update({
+    rating: 4,
+    comment: "جيد جداً بعد الاستخدام",
+    updatedAt: new Date(Date.now() - 1000),
+  }));
+  await assertFails(reviewRef.update({
+    productId: "cl_2",
+    updatedAt: new Date(Date.now() - 500),
+  }));
+
+  // Alice can delete her own review
+  await assertSucceeds(reviewRef.delete());
+});
+
+test("Notifications and Loyalty collections enforce ownership, schema, and ledger immutability", async () => {
+  const alice = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bob = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = new Date(Date.now() - 4000);
+
+  // Notifications
+  const notifRef = alice.collection("users").doc(ALICE_UID).collection("notifications").doc("notif_1");
+  await assertSucceeds(notifRef.set({
+    userId: ALICE_UID,
+    type: "ORDER",
+    title: "تحديث حالة الطلب",
+    body: "طلبك أصبح في الطريق إليك",
+    orderNumber: "FSN-9999",
+    read: false,
+    createdAt: now,
+    updatedAt: now,
+  }));
+  await assertFails(bob.collection("users").doc(ALICE_UID).collection("notifications").get());
+  await assertSucceeds(notifRef.update({ read: true, updatedAt: new Date(Date.now() - 1000) }));
+  await assertFails(notifRef.update({ type: "OFFER", updatedAt: new Date(Date.now() - 500) }));
+  await assertSucceeds(notifRef.delete());
+
+  // Loyalty summary (only 'summary' doc allowed)
+  const summaryRef = alice.collection("users").doc(ALICE_UID).collection("loyalty").doc("summary");
+  await assertFails(alice.collection("users").doc(ALICE_UID).collection("loyalty").doc("other").set({
+    userId: ALICE_UID,
+    balance: 100,
+    totalEarned: 100,
+    totalRedeemed: 0,
+    createdAt: now,
+    updatedAt: now,
+  }));
+  await assertSucceeds(summaryRef.set({
+    userId: ALICE_UID,
+    balance: 150,
+    totalEarned: 200,
+    totalRedeemed: 50,
+    createdAt: now,
+    updatedAt: now,
+  }));
+  await assertFails(summaryRef.update({ balance: -5, updatedAt: new Date(Date.now() - 1000) }));
+  await assertFails(summaryRef.delete());
+
+  // Loyalty transactions (immutable ledger)
+  const txRef = alice.collection("users").doc(ALICE_UID).collection("loyaltyTransactions").doc("tx_1");
+  await assertSucceeds(txRef.set({
+    userId: ALICE_UID,
+    type: "EARN",
+    points: 50,
+    title: "مكافأة طلب #FSN-9999",
+    orderNumber: "FSN-9999",
+    createdAt: now,
+  }));
+  await assertFails(txRef.update({ points: 9999 }));
+  await assertFails(txRef.delete());
+});
+
+

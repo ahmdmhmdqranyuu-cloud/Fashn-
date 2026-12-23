@@ -1,6 +1,9 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,10 +33,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -46,20 +53,26 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -79,6 +92,8 @@ import com.example.ui.theme.BadgeRed
 import com.example.ui.theme.BrandOrange
 import com.example.ui.theme.BrandOrangeDeep
 import com.example.ui.theme.SuccessGreen
+import com.example.util.ImageStorageHelper
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -96,12 +111,15 @@ fun ProductManagementScreen(
         oldPrice: Double?,
         stockQty: Int,
         artType: ProductArtType,
+        imagePath: String?,
         variants: List<String>,
         colors: List<String>,
         featuredOffer: Boolean,
         bestSeller: Boolean,
+        isVisible: Boolean,
         onSaved: () -> Unit
     ) -> Unit,
+    onToggleVisibility: (Product, Boolean) -> Unit,
     onDeleteProduct: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -109,11 +127,24 @@ fun ProductManagementScreen(
 
     var showEditor by remember { mutableStateOf(false) }
     var editingProduct by remember { mutableStateOf<Product?>(null) }
+    var pendingDeleteProduct by remember { mutableStateOf<Product?>(null) }
+    var filterCategory by remember { mutableStateOf<CategoryId?>(null) }
+    var filterQuery by remember { mutableStateOf("") }
+
+    val adminProducts = remember(uiState.managedProducts, filterCategory, filterQuery) {
+        val q = filterQuery.trim()
+        uiState.managedProducts.filter { p ->
+            val catOk = filterCategory == null || p.categoryId == filterCategory
+            val qOk = q.isEmpty() || p.title.contains(q, ignoreCase = true) || p.subtitle.contains(q, ignoreCase = true)
+            catOk && qOk
+        }
+    }
 
     Scaffold(
         modifier = modifier
             .fillMaxSize()
-            .navigationBarsPadding(),
+            .navigationBarsPadding()
+            .testTag("admin_panel_screen"),
         containerColor = MaterialTheme.colorScheme.background,
         floatingActionButton = {
             FloatingActionButton(
@@ -152,16 +183,16 @@ fun ProductManagementScreen(
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.cd_back))
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("إدارة المنتجات", style = MaterialTheme.typography.headlineSmall)
+                    Text("لوحة إدارة المنتجات", style = MaterialTheme.typography.headlineSmall)
                     Text(
-                        "أضف وعدّل منتجاتك السحابية في متجر الفشن",
+                        "تحديث فوري وحفظ دائم لجميع المنتجات والصور",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                    color = MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier.padding(end = 8.dp)
                 ) {
                     Row(
@@ -169,26 +200,68 @@ fun ProductManagementScreen(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                     ) {
-                        Icon(Icons.Rounded.CloudDone, null, tint = SuccessGreen, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.Shield, null, tint = BrandOrangeDeep, modifier = Modifier.size(16.dp))
                         Text(
-                            "${uiState.managedProducts.size}",
+                            "إدارة",
                             style = MaterialTheme.typography.labelMedium,
-                            color = SuccessGreen
+                            color = BrandOrangeDeep
                         )
                     }
                 }
             }
 
             // Summary KPI Bar
+            val visibleCount = uiState.managedProducts.count { it.isVisible }
+            val hiddenCount = uiState.managedProducts.count { !it.isVisible }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                KpiPill("منتجاتك السحابية", uiState.managedProducts.size.toString(), Modifier.weight(1f))
-                KpiPill("الكتالوج الأساسي", CatalogData.products.size.toString(), Modifier.weight(1f))
-                KpiPill("بها خصومات", uiState.allProducts.count { it.discountPercent != null }.toString(), Modifier.weight(1f))
+                KpiPill("الكل", uiState.managedProducts.size.toString(), BrandOrangeDeep, Modifier.weight(1f))
+                KpiPill("ظاهر للعملاء", visibleCount.toString(), SuccessGreen, Modifier.weight(1f))
+                KpiPill("مخفي", hiddenCount.toString(), BadgeRed, Modifier.weight(1f))
+            }
+
+            OutlinedTextField(
+                value = filterQuery,
+                onValueChange = { filterQuery = it },
+                placeholder = { Text("ابحث باسم المنتج داخل الإدارة...") },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .testTag("admin_search_input")
+            )
+
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                item {
+                    FilterChip(
+                        selected = filterCategory == null,
+                        onClick = { filterCategory = null },
+                        label = { Text("كل الأقسام") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = BrandOrange,
+                            selectedLabelColor = Color.White
+                        )
+                    )
+                }
+                items(CatalogData.categories, key = { it.id.key }) { cat ->
+                    FilterChip(
+                        selected = filterCategory == cat.id,
+                        onClick = { filterCategory = if (filterCategory == cat.id) null else cat.id },
+                        label = { Text(cat.title) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = BrandOrange,
+                            selectedLabelColor = Color.White
+                        )
+                    )
+                }
             }
 
             LazyColumn(
@@ -196,13 +269,13 @@ fun ProductManagementScreen(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 92.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (uiState.managedProducts.isEmpty()) {
+                if (adminProducts.isEmpty()) {
                     item(key = "empty_managed") {
                         EmptyStateView(
                             icon = Icons.Rounded.Inventory2,
-                            title = "لا توجد منتجات مضافة بعد",
-                            subtitle = "اضغط على زر \"إضافة منتج\" بالأسفل لإضافة منتجاتك بمقاساتها وألوانها ومزامنتها تلقائياً مع Firebase.",
-                            actionText = "إضافة أول منتج",
+                            title = "لا توجد منتجات مطابقة",
+                            subtitle = "اضغط على زر \"إضافة منتج\" بالأسفل لإضافة منتج جديد وتحديث المتجر فوراً.",
+                            actionText = "إضافة منتج",
                             onAction = {
                                 editingProduct = null
                                 showEditor = true
@@ -210,14 +283,15 @@ fun ProductManagementScreen(
                         )
                     }
                 } else {
-                    items(uiState.managedProducts, key = { it.id }) { prod ->
+                    items(adminProducts, key = { it.id }) { prod ->
                         ManagedProductRow(
                             product = prod,
                             onEdit = {
                                 editingProduct = prod
                                 showEditor = true
                             },
-                            onDelete = { onDeleteProduct(prod.id) }
+                            onToggleVisible = { visible -> onToggleVisibility(prod, visible) },
+                            onDelete = { pendingDeleteProduct = prod }
                         )
                     }
                 }
@@ -230,7 +304,7 @@ fun ProductManagementScreen(
             initial = editingProduct,
             isSubmitting = uiState.isSubmitting,
             onDismiss = { showEditor = false },
-            onSave = { cat, title, subtitle, desc, merchant, price, oldPrice, stock, art, variants, colors, featured, best ->
+            onSave = { cat, title, subtitle, desc, merchant, price, oldPrice, stock, art, imagePath, variants, colors, featured, best, isVisible ->
                 onSaveProduct(
                     editingProduct?.id,
                     cat,
@@ -242,12 +316,39 @@ fun ProductManagementScreen(
                     oldPrice,
                     stock,
                     art,
+                    imagePath,
                     variants,
                     colors,
                     featured,
-                    best
+                    best,
+                    isVisible
                 ) {
                     showEditor = false
+                }
+            }
+        )
+    }
+
+    pendingDeleteProduct?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteProduct = null },
+            title = { Text("تأكيد حذف المنتج", fontWeight = FontWeight.Bold) },
+            text = { Text("هل تريد حذف \"${target.title}\" نهائياً من متجر الفشن؟") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteProduct(target.id)
+                        pendingDeleteProduct = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = BadgeRed),
+                    modifier = Modifier.testTag("confirm_delete_product_button")
+                ) {
+                    Text("حذف")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteProduct = null }) {
+                    Text("إلغاء")
                 }
             }
         )
@@ -255,7 +356,7 @@ fun ProductManagementScreen(
 }
 
 @Composable
-private fun KpiPill(label: String, value: String, modifier: Modifier = Modifier) {
+private fun KpiPill(label: String, value: String, valueColor: Color, modifier: Modifier = Modifier) {
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surface,
@@ -266,7 +367,7 @@ private fun KpiPill(label: String, value: String, modifier: Modifier = Modifier)
             modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(value, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold), color = BrandOrangeDeep)
+            Text(value, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold), color = valueColor)
             Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
     }
@@ -276,68 +377,117 @@ private fun KpiPill(label: String, value: String, modifier: Modifier = Modifier)
 private fun ManagedProductRow(
     product: Product,
     onEdit: () -> Unit,
+    onToggleVisible: (Boolean) -> Unit,
     onDelete: () -> Unit
 ) {
     val cat = CatalogData.categoryById(product.categoryId)
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        color = if (product.isVisible) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+        border = BorderStroke(
+            1.dp,
+            if (product.isVisible) MaterialTheme.colorScheme.outline else BadgeRed.copy(alpha = 0.35f)
+        ),
         shadowElevation = 2.dp,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("admin_product_row_${product.id}")
     ) {
-        Row(
-            modifier = Modifier.padding(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(72.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(cat.gradientStart)
+        Column(modifier = Modifier.padding(10.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                ProductArtwork(product.artType, product.title)
-            }
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    product.title,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    "${cat.title} • مخزون: ${product.stockQty}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                if (product.colors.isNotEmpty() || product.variants.isNotEmpty()) {
-                    Text(
-                        listOf(
-                            product.variants.take(3).joinToString("/"),
-                            product.colors.take(3).joinToString("، ")
-                        ).filter { it.isNotEmpty() }.joinToString(" • "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cat.accentTextColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                Box(
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(cat.gradientStart)
+                ) {
+                    ProductArtwork(
+                        artType = product.artType,
+                        contentDescription = product.title,
+                        imagePath = product.imagePath
                     )
                 }
-                Text(
-                    formatEgp(product.price),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                    color = BrandOrangeDeep
-                )
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            product.title,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (!product.isVisible) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = BadgeRed.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    "مخفي",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = BadgeRed,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        "${cat.title} • مخزون: ${product.stockQty}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        formatEgp(product.price),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        color = BrandOrangeDeep
+                    )
+                }
+
+                Column {
+                    IconButton(onClick = onEdit, modifier = Modifier.testTag("edit_prod_${product.id}")) {
+                        Icon(Icons.Rounded.Edit, contentDescription = "تعديل المنتج", tint = BrandOrange)
+                    }
+                    IconButton(onClick = onDelete, modifier = Modifier.testTag("delete_prod_${product.id}")) {
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف المنتج", tint = BadgeRed)
+                    }
+                }
             }
 
-            Column {
-                IconButton(onClick = onEdit, modifier = Modifier.testTag("edit_prod_${product.id}")) {
-                    Icon(Icons.Rounded.Edit, contentDescription = "تعديل المنتج", tint = BrandOrange)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = if (product.isVisible) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                        contentDescription = null,
+                        tint = if (product.isVisible) SuccessGreen else BadgeRed,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = if (product.isVisible) "ظاهر للعملاء" else "مخفي عن العملاء",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (product.isVisible) SuccessGreen else BadgeRed
+                    )
                 }
-                IconButton(onClick = onDelete, modifier = Modifier.testTag("delete_prod_${product.id}")) {
-                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف المنتج", tint = BadgeRed)
-                }
+                Switch(
+                    checked = product.isVisible,
+                    onCheckedChange = onToggleVisible,
+                    colors = SwitchDefaults.colors(checkedTrackColor = SuccessGreen),
+                    modifier = Modifier.testTag("visibility_switch_${product.id}")
+                )
             }
         }
     }
@@ -359,12 +509,17 @@ private fun ProductEditorSheet(
         oldPrice: Double?,
         stockQty: Int,
         artType: ProductArtType,
+        imagePath: String?,
         variants: List<String>,
         colors: List<String>,
         featuredOffer: Boolean,
-        bestSeller: Boolean
+        bestSeller: Boolean,
+        isVisible: Boolean
     ) -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
     var categoryId by remember(initial) { mutableStateOf(initial?.categoryId ?: CategoryId.CLOTHES) }
     var title by remember(initial) { mutableStateOf(initial?.title ?: "") }
     var subtitle by remember(initial) { mutableStateOf(initial?.subtitle ?: "") }
@@ -373,6 +528,7 @@ private fun ProductEditorSheet(
     var priceText by remember(initial) { mutableStateOf(initial?.price?.toInt()?.toString() ?: "") }
     var oldPriceText by remember(initial) { mutableStateOf(initial?.oldPrice?.toInt()?.toString() ?: "") }
     var stockText by remember(initial) { mutableStateOf(initial?.stockQty?.toString() ?: "15") }
+    var imagePath by remember(initial) { mutableStateOf(initial?.imagePath) }
     var selectedSizes by remember(initial) {
         mutableStateOf(initial?.variants?.toSet() ?: setOf("M", "L", "XL"))
     }
@@ -381,15 +537,33 @@ private fun ProductEditorSheet(
     }
     var featuredOffer by remember(initial) { mutableStateOf(initial?.isFeaturedOffer ?: false) }
     var bestSeller by remember(initial) { mutableStateOf(initial?.isBestSeller ?: false) }
+    var isVisible by remember(initial) { mutableStateOf(initial?.isVisible ?: true) }
     var formError by remember { mutableStateOf<String?>(null) }
 
-    val defaultArtForCategory = when (categoryId) {
+    val defaultArtForCategory = initial?.artType ?: when (categoryId) {
         CategoryId.PHARMACY -> ProductArtType.PHARMACY_VITAMINS
         CategoryId.FOOD -> ProductArtType.FOOD_BURGER
         CategoryId.CLOTHES -> ProductArtType.CLOTHES_TSHIRT
         CategoryId.MOBILE_ACCESSORIES -> ProductArtType.MOBILE_EARBUDS
         CategoryId.HOME_APPLIANCES -> ProductArtType.APPLIANCE_MICROWAVE
         CategoryId.PERFUMES -> ProductArtType.PERFUME_AMBER
+        CategoryId.DETERGENTS -> ProductArtType.DETERGENT_LIQUID
+        CategoryId.COSMETICS -> ProductArtType.COSMETICS_SKINCARE
+    }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val savedPath = ImageStorageHelper.copyUriToInternalStorage(context, uri)
+                if (savedPath != null) {
+                    imagePath = savedPath
+                } else {
+                    formError = "تعذر حفظ الصورة المختارة، جرّب صورة أخرى"
+                }
+            }
+        }
     }
 
     ModalBottomSheet(
@@ -410,7 +584,49 @@ private fun ProductEditorSheet(
                 style = MaterialTheme.typography.headlineSmall
             )
 
-            Text("القسم", style = MaterialTheme.typography.titleSmall)
+            // Photo Picker Section
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(84.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    ProductArtwork(
+                        artType = defaultArtForCategory,
+                        contentDescription = title.ifBlank { "صورة المنتج" },
+                        imagePath = imagePath
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
+                    OutlinedButton(
+                        onClick = {
+                            photoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("editor_pick_image_button")
+                    ) {
+                        Icon(Icons.Rounded.AddPhotoAlternate, null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(if (imagePath == null) "اختيار صورة من الجهاز" else "تغيير صورة المنتج")
+                    }
+                    if (imagePath != null) {
+                        TextButton(onClick = { imagePath = null }) {
+                            Text("استعادة الصورة الافتراضية", color = BadgeRed)
+                        }
+                    }
+                }
+            }
+
+            Text("القسم والتصنيف", style = MaterialTheme.typography.titleSmall)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(CatalogData.categories, key = { it.id.key }) { cat ->
                     FilterChip(
@@ -488,10 +704,12 @@ private fun ProductEditorSheet(
             OutlinedTextField(
                 value = description,
                 onValueChange = { description = it },
-                label = { Text("تفاصيل المنتج") },
+                label = { Text("وصف المنتج بالتفصيل") },
                 minLines = 2,
                 shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("editor_description_input")
             )
 
             Text("المقاسات / الخيارات", style = MaterialTheme.typography.titleSmall)
@@ -547,14 +765,27 @@ private fun ProductEditorSheet(
                     onCheckedChange = { featuredOffer = it },
                     colors = CheckboxDefaults.colors(checkedColor = BrandOrange)
                 )
-                Text("عرض في عروض اليوم", style = MaterialTheme.typography.bodyMedium)
-                Spacer(modifier = Modifier.width(8.dp))
+                Text("عرض اليوم", style = MaterialTheme.typography.bodyMedium)
+                Spacer(modifier = Modifier.width(6.dp))
                 Checkbox(
                     checked = bestSeller,
                     onCheckedChange = { bestSeller = it },
                     colors = CheckboxDefaults.colors(checkedColor = BrandOrange)
                 )
                 Text("الأكثر مبيعاً", style = MaterialTheme.typography.bodyMedium)
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("إظهار المنتج للعملاء في المتجر", style = MaterialTheme.typography.titleSmall)
+                Switch(
+                    checked = isVisible,
+                    onCheckedChange = { isVisible = it },
+                    colors = SwitchDefaults.colors(checkedTrackColor = SuccessGreen)
+                )
             }
 
             formError?.let {
@@ -582,10 +813,12 @@ private fun ProductEditorSheet(
                         oldPriceText.toDoubleOrNull(),
                         stockText.toIntOrNull() ?: 10,
                         defaultArtForCategory,
+                        imagePath,
                         selectedSizes.toList(),
                         selectedColors.toList(),
                         featuredOffer,
-                        bestSeller
+                        bestSeller,
+                        isVisible
                     )
                 },
                 enabled = !isSubmitting,

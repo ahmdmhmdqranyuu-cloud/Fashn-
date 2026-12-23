@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -105,6 +106,18 @@ fun CategoryArtwork(
             contentScale = ContentScale.Crop,
             modifier = modifier.fillMaxSize()
         )
+        CategoryId.DETERGENTS -> Image(
+            painter = painterResource(R.drawable.img_cat_detergents_1798052563795),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
+        CategoryId.COSMETICS -> Image(
+            painter = painterResource(R.drawable.img_cat_cosmetics_1798052563812),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
         CategoryId.MOBILE_ACCESSORIES -> MobileAccessoriesIllustration(modifier = modifier.fillMaxSize())
         CategoryId.HOME_APPLIANCES -> HomeAppliancesIllustration(modifier = modifier.fillMaxSize())
     }
@@ -114,8 +127,25 @@ fun CategoryArtwork(
 fun ProductArtwork(
     artType: ProductArtType,
     contentDescription: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    imagePath: String? = null
 ) {
+    val customBitmap = androidx.compose.runtime.remember(imagePath) {
+        if (!imagePath.isNullOrBlank()) {
+            com.example.util.ImageStorageHelper.decodeSampledBitmap(imagePath)
+        } else {
+            null
+        }
+    }
+    if (customBitmap != null) {
+        Image(
+            bitmap = customBitmap.asImageBitmap(),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
+        return
+    }
     when (artType) {
         ProductArtType.PHARMACY_BOTTLE,
         ProductArtType.PHARMACY_VITAMINS,
@@ -145,6 +175,22 @@ fun ProductArtwork(
         ProductArtType.PERFUME_JEWELRY,
         ProductArtType.PERFUME_WATCH -> Image(
             painter = painterResource(R.drawable.img_cat_perfumes_1798018132147),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
+        ProductArtType.DETERGENT_LIQUID,
+        ProductArtType.DETERGENT_POWDER,
+        ProductArtType.DETERGENT_SPRAY -> Image(
+            painter = painterResource(R.drawable.img_cat_detergents_1798052563795),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
+        ProductArtType.COSMETICS_SKINCARE,
+        ProductArtType.COSMETICS_MAKEUP,
+        ProductArtType.COSMETICS_HAIRCARE -> Image(
+            painter = painterResource(R.drawable.img_cat_cosmetics_1798052563812),
             contentDescription = contentDescription,
             contentScale = ContentScale.Crop,
             modifier = modifier.fillMaxSize()

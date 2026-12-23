@@ -83,6 +83,24 @@ object CatalogData {
             gradientEnd = Color(0xFFFFC7DA),
             accentCircleColor = Color(0x55F08FB1),
             accentTextColor = Color(0xFF9E2052)
+        ),
+        StoreCategory(
+            id = CategoryId.DETERGENTS,
+            title = "منظفات",
+            subtitle = "غسيل • مطبخ • معقمات",
+            gradientStart = Color(0xFFDDF7F5),
+            gradientEnd = Color(0xFFB5EAE5),
+            accentCircleColor = Color(0x556BCFC7),
+            accentTextColor = Color(0xFF0E6A63)
+        ),
+        StoreCategory(
+            id = CategoryId.COSMETICS,
+            title = "مستحضرات تجميل",
+            subtitle = "مكياج • عناية بالبشرة • شعر",
+            gradientStart = Color(0xFFF3E5F5),
+            gradientEnd = Color(0xFFE1C4EB),
+            accentCircleColor = Color(0x55C48FD6),
+            accentTextColor = Color(0xFF6A247E)
         )
     )
 
@@ -534,6 +552,141 @@ object CatalogData {
             artType = ProductArtType.PERFUME_AMBER,
             variants = listOf("مجموعة الهدايا"),
             colors = listOf("وردي", "بيج")
+        ),
+
+        // Detergents
+        Product(
+            id = "dt_1",
+            categoryId = CategoryId.DETERGENTS,
+            title = "جل غسيل أوتوماتيك مركز 3 لتر",
+            subtitle = "نظافة عميقة ورائحة منعشة",
+            description = "سائل غسيل عالي التركيز يحافظ على ألوان الملابس ويزيل البقع الصعبة حتى في المياه الباردة.",
+            merchant = "هايبر النظافة - الفشن",
+            price = 215.0,
+            oldPrice = 260.0,
+            rating = 4.8,
+            reviewCount = 91,
+            artType = ProductArtType.DETERGENT_LIQUID,
+            variants = listOf("1.5 لتر", "3 لتر", "5 لتر"),
+            colors = listOf("أزرق"),
+            stockQty = 30,
+            isFeaturedOffer = true,
+            isBestSeller = true
+        ),
+        Product(
+            id = "dt_2",
+            categoryId = CategoryId.DETERGENTS,
+            title = "سائل تنظيف أطباق بالليمون المركز",
+            subtitle = "قوة إذابة الدهون • لطيف على اليدين",
+            description = "تركيبة فعالة برغوة كثيفة تزيل الدهون العنيدة سريعاً مع خلاصة الليمون الطبيعية.",
+            merchant = "هايبر النظافة - الفشن",
+            price = 55.0,
+            oldPrice = 70.0,
+            rating = 4.7,
+            reviewCount = 112,
+            artType = ProductArtType.DETERGENT_LIQUID,
+            variants = listOf("750 مل", "1.5 لتر"),
+            colors = listOf("أخضر", "أبيض"),
+            stockQty = 45
+        ),
+        Product(
+            id = "dt_3",
+            categoryId = CategoryId.DETERGENTS,
+            title = "بخاخ منظف ومطهر متعدد الاستخدام",
+            subtitle = "للمطبخ والأسطح • 500 مل",
+            description = "سبراي سريع المفعول لتنظيف وتلميع الرخام والبوتاجاز والأجهزة برائحة الأوكالبتوس المنعشة.",
+            merchant = "بيت التوفير - الفشن",
+            price = 68.0,
+            rating = 4.6,
+            reviewCount = 54,
+            artType = ProductArtType.DETERGENT_SPRAY,
+            variants = listOf("500 مل", "1 لتر"),
+            colors = listOf("أزرق", "أبيض"),
+            stockQty = 28
+        ),
+        Product(
+            id = "dt_4",
+            categoryId = CategoryId.DETERGENTS,
+            title = "مسحوق غسيل أبيض وملون 4 كيلو",
+            subtitle = "اقتصادي للغسالات العادية والأوتوماتيك",
+            description = "مسحوق حبيبات سريعة الذوبان يمنح الملابس إشراقاً ونعومة فائقة مع عطر يدوم طويلاً.",
+            merchant = "بيت التوفير - الفشن",
+            price = 240.0,
+            oldPrice = 290.0,
+            rating = 4.8,
+            reviewCount = 67,
+            artType = ProductArtType.DETERGENT_POWDER,
+            variants = listOf("2 كيلو", "4 كيلو"),
+            colors = listOf("أبيض", "أزرق"),
+            stockQty = 20
+        ),
+
+        // Cosmetics
+        Product(
+            id = "cm_1",
+            categoryId = CategoryId.COSMETICS,
+            title = "سيروم هيالورونيك لترطيب البشرة",
+            subtitle = "إشراقة ونضارة يومية • 30 مل",
+            description = "سيروم خفيف سريع الامتصاص بتركيز متوازن من حمض الهيالورونيك وفيتامين B5 لبشرة ناعمة ومشرقة.",
+            merchant = "بيوتي كورنر - الفشن",
+            price = 295.0,
+            oldPrice = 370.0,
+            rating = 4.9,
+            reviewCount = 138,
+            artType = ProductArtType.COSMETICS_SKINCARE,
+            variants = listOf("30 مل", "50 مل"),
+            colors = listOf("أبيض"),
+            stockQty = 22,
+            isFeaturedOffer = true,
+            isBestSeller = true
+        ),
+        Product(
+            id = "cm_2",
+            categoryId = CategoryId.COSMETICS,
+            title = "أحمر شفاه مطفي مخملي ثابت",
+            subtitle = "لون غني لا يسبب الجفاف",
+            description = "روج بتركيبة كريمية ناعمة غنية بفيتامين E يمنحك ثباتاً طويلاً وإطلالة أنيقة طوال اليوم.",
+            merchant = "بيوتي كورنر - الفشن",
+            price = 145.0,
+            oldPrice = 185.0,
+            rating = 4.8,
+            reviewCount = 104,
+            artType = ProductArtType.COSMETICS_MAKEUP,
+            variants = listOf("نود وردي", "كشمير", "أحمر كلاسيك"),
+            colors = listOf("وردي", "بيج"),
+            stockQty = 35
+        ),
+        Product(
+            id = "cm_3",
+            categoryId = CategoryId.COSMETICS,
+            title = "كريم ترطيب نهاري للبشرة الحساسة",
+            subtitle = "حماية ونعومة طوال اليوم • 50 مل",
+            description = "كريم متوازن خالٍ من العطور القوية يرطب البشرة بعمق ويترك ملمساً ناعماً غير دهني.",
+            merchant = "لمسة جمال - الفشن",
+            price = 220.0,
+            oldPrice = 275.0,
+            rating = 4.7,
+            reviewCount = 72,
+            artType = ProductArtType.COSMETICS_SKINCARE,
+            variants = listOf("50 مل", "100 مل"),
+            colors = listOf("أبيض", "وردي"),
+            stockQty = 18
+        ),
+        Product(
+            id = "cm_4",
+            categoryId = CategoryId.COSMETICS,
+            title = "بودرة وجه مضغوطة + فرشاة ناعمة",
+            subtitle = "تغطية طبيعية تدوم طويلاً",
+            description = "بودرة حريرية خفيفة توحد لون البشرة وتتحكم باللمعان دون تكتل، مع مرآة وفرشاة فاخرة.",
+            merchant = "لمسة جمال - الفشن",
+            price = 260.0,
+            rating = 4.8,
+            reviewCount = 63,
+            artType = ProductArtType.COSMETICS_MAKEUP,
+            variants = listOf("فاتح", "طبيعي", "حنطي"),
+            colors = listOf("بيج", "وردي"),
+            stockQty = 25,
+            isFeaturedOffer = true
         )
     )
 

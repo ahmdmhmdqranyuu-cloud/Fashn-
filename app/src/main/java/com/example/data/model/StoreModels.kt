@@ -8,7 +8,9 @@ enum class CategoryId(val key: String) {
     CLOTHES("clothes"),
     MOBILE_ACCESSORIES("mobile_accessories"),
     HOME_APPLIANCES("home_appliances"),
-    PERFUMES("perfumes")
+    PERFUMES("perfumes"),
+    DETERGENTS("detergents"),
+    COSMETICS("cosmetics")
 }
 
 enum class ProductArtType {
@@ -29,7 +31,13 @@ enum class ProductArtType {
     APPLIANCE_MICROWAVE,
     PERFUME_AMBER,
     PERFUME_JEWELRY,
-    PERFUME_WATCH
+    PERFUME_WATCH,
+    DETERGENT_LIQUID,
+    DETERGENT_POWDER,
+    DETERGENT_SPRAY,
+    COSMETICS_SKINCARE,
+    COSMETICS_MAKEUP,
+    COSMETICS_HAIRCARE
 }
 
 data class StoreCategory(
@@ -59,7 +67,10 @@ data class Product(
     val stockQty: Int = 25,
     val isFeaturedOffer: Boolean = false,
     val isBestSeller: Boolean = false,
-    val managedInCloud: Boolean = false
+    val managedInCloud: Boolean = false,
+    val imagePath: String? = null,
+    val isVisible: Boolean = true,
+    val isCustom: Boolean = false
 ) {
     val discountPercent: Int?
         get() = oldPrice?.takeIf { it > price }?.let {
@@ -109,6 +120,17 @@ sealed interface OverlayScreen {
     data object Notifications : OverlayScreen
     data object Checkout : OverlayScreen
     data object ProductManagement : OverlayScreen
+    data object OrderTracking : OverlayScreen
+    data object Loyalty : OverlayScreen
+    data class DirectWhatsAppOrder(
+        val productId: String,
+        val variant: String = "",
+        val color: String = "",
+        val qty: Int = 1
+    ) : OverlayScreen
+    data object AiAssistant : OverlayScreen
+    data object PrivacyPolicy : OverlayScreen
+    data object TermsOfUse : OverlayScreen
 }
 
 sealed interface DataUiState<out T> {

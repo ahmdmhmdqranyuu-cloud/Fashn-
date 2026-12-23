@@ -34,7 +34,7 @@ service cloud.firestore {
     }
 
     function isValidOrderStatus(status) {
-      return status in ['PENDING', 'PREPARING', 'DELIVERED', 'CANCELLED'];
+      return status in ['PENDING', 'PREPARING', 'ON_THE_WAY', 'DELIVERED', 'CANCELLED'];
     }
 
     function isValidStringList(val, maxSize) {
@@ -103,7 +103,49 @@ service cloud.firestore {
         data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 10000000 &&
         data.itemCount is int && data.itemCount >= 1 && data.itemCount <= 999 &&
         data.itemsSummary is string && data.itemsSummary.size() >= 1 && data.itemsSummary.size() <= 2000 &&
+        (!('loyaltyPointsRedeemed' in data) || (data.loyaltyPointsRedeemed is int && data.loyaltyPointsRedeemed >= 0 && data.loyaltyPointsRedeemed <= 100000)) &&
+        (!('loyaltyDiscountAmount' in data) || (data.loyaltyDiscountAmount is number && data.loyaltyDiscountAmount >= 0 && data.loyaltyDiscountAmount <= 1000000)) &&
+        (!('loyaltyPointsEarned' in data) || (data.loyaltyPointsEarned is int && data.loyaltyPointsEarned >= 0 && data.loyaltyPointsEarned <= 100000)) &&
         data.status is string && isValidOrderStatus(data.status) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUserNotification(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.type is string && data.type in ['OFFER', 'ORDER', 'LOYALTY'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 500 &&
+        (!('orderNumber' in data) || (data.orderNumber is string && data.orderNumber.size() <= 40)) &&
+        data.read is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLoyaltySummary(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.balance is int && data.balance >= 0 && data.balance <= 10000000 &&
+        data.totalEarned is int && data.totalEarned >= 0 && data.totalEarned <= 10000000 &&
+        data.totalRedeemed is int && data.totalRedeemed >= 0 && data.totalRedeemed <= 10000000 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLoyaltyTransaction(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.type is string && data.type in ['EARN', 'REDEEM'] &&
+        data.points is int && data.points >= 1 && data.points <= 100000 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 180 &&
+        (!('orderNumber' in data) || (data.orderNumber is string && data.orderNumber.size() <= 40)) &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidProductReview(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+        data.productId is string && data.productId.size() >= 1 && data.productId.size() <= 128 &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+        data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+        data.comment is string && data.comment.size() >= 1 && data.comment.size() <= 600 &&
         data.createdAt is timestamp && data.createdAt <= request.time &&
         data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -212,8 +254,9 @@ service cloud.firestore {
           incoming().keys().hasOnly([
             'userId', 'orderNumber', 'customerName', 'customerPhone', 'deliveryAddress',
             'deliveryNotes', 'paymentMethod', 'promoCode', 'subtotal', 'discountAmount',
-            'deliveryFee', 'totalAmount', 'itemCount', 'itemsSummary', 'status',
-            'createdAt', 'updatedAt'
+            'deliveryFee', 'totalAmount', 'itemCount', 'itemsSummary',
+            'loyaltyPointsRedeemed', 'loyaltyDiscountAmount', 'loyaltyPointsEarned',
+            'status', 'createdAt', 'updatedAt'
           ]) &&
           isValidStoreOrder(incoming(), userId);
 
@@ -227,6 +270,89 @@ service cloud.firestore {
 
         allow delete: if false;
       }
+
+      // 6. User Instant Notifications Feed
+      match /notifications/{notificationId} {
+        allow get: if isOwner(userId) && isValidId(notificationId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(notificationId) &&
+          incoming().keys().hasAll(['userId', 'type', 'title', 'body', 'read', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'type', 'title', 'body', 'orderNumber', 'read', 'createdAt', 'updatedAt']) &&
+          isValidUserNotification(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(notificationId) &&
+          isValidUserNotification(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().type == existing().type &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(notificationId);
+      }
+
+      // 7. Loyalty Points Summary Wallet
+      match /loyalty/{loyaltyDocId} {
+        allow get: if isOwner(userId) && loyaltyDocId == 'summary';
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          loyaltyDocId == 'summary' &&
+          incoming().keys().hasAll(['userId', 'balance', 'totalEarned', 'totalRedeemed', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'balance', 'totalEarned', 'totalRedeemed', 'createdAt', 'updatedAt']) &&
+          isValidLoyaltySummary(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          loyaltyDocId == 'summary' &&
+          isValidLoyaltySummary(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['balance', 'totalEarned', 'totalRedeemed', 'updatedAt']);
+
+        allow delete: if false;
+      }
+
+      // 8. Loyalty Transactions Ledger (immutable)
+      match /loyaltyTransactions/{txId} {
+        allow get: if isOwner(userId) && isValidId(txId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(txId) &&
+          incoming().keys().hasAll(['userId', 'type', 'points', 'title', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'type', 'points', 'title', 'orderNumber', 'createdAt']) &&
+          isValidLoyaltyTransaction(incoming(), userId);
+
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+
+    // 6. Product Reviews (readable by signed-in users, writable strictly by author)
+    match /productReviews/{reviewId} {
+      allow get: if isSignedIn() && isValidId(reviewId);
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+        isValidId(reviewId) &&
+        incoming().keys().hasAll(['userId', 'productId', 'authorName', 'rating', 'comment', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'productId', 'authorName', 'rating', 'comment', 'createdAt', 'updatedAt']) &&
+        isValidProductReview(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(reviewId) &&
+        existing().userId == request.auth.uid &&
+        isValidProductReview(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().productId == existing().productId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['authorName', 'rating', 'comment', 'updatedAt']);
+
+      allow delete: if isSignedIn() &&
+        isValidId(reviewId) &&
+        existing().userId == request.auth.uid;
     }
   }
 }

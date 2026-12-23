@@ -88,11 +88,73 @@
         "totalAmount": { "type": "number" },
         "itemCount": { "type": "integer" },
         "itemsSummary": { "type": "string" },
-        "status": { "type": "string", "enum": ["PENDING", "PREPARING", "DELIVERED", "CANCELLED"] },
+        "loyaltyPointsRedeemed": { "type": "integer" },
+        "loyaltyDiscountAmount": { "type": "number" },
+        "loyaltyPointsEarned": { "type": "integer" },
+        "status": { "type": "string", "enum": ["PENDING", "PREPARING", "ON_THE_WAY", "DELIVERED", "CANCELLED"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "orderNumber", "customerName", "customerPhone", "deliveryAddress", "paymentMethod", "subtotal", "discountAmount", "deliveryFee", "totalAmount", "itemCount", "itemsSummary", "status", "createdAt", "updatedAt"]
+    },
+    "UserNotification": {
+      "title": "UserNotification",
+      "description": "Persisted instant notification alert for daily offers, order updates, or loyalty rewards",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "type": { "type": "string", "enum": ["OFFER", "ORDER", "LOYALTY"] },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "orderNumber": { "type": "string" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "type", "title", "body", "read", "createdAt", "updatedAt"]
+    },
+    "LoyaltySummary": {
+      "title": "LoyaltySummary",
+      "description": "Customer loyalty points wallet summary",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "balance": { "type": "integer", "minimum": 0 },
+        "totalEarned": { "type": "integer", "minimum": 0 },
+        "totalRedeemed": { "type": "integer", "minimum": 0 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "balance", "totalEarned", "totalRedeemed", "createdAt", "updatedAt"]
+    },
+    "LoyaltyTransaction": {
+      "title": "LoyaltyTransaction",
+      "description": "Immutable loyalty points earn/redeem ledger entry",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "type": { "type": "string", "enum": ["EARN", "REDEEM"] },
+        "points": { "type": "integer", "minimum": 1 },
+        "title": { "type": "string" },
+        "orderNumber": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "type", "points", "title", "createdAt"]
+    },
+    "ProductReview": {
+      "title": "ProductReview",
+      "description": "Customer star rating and comment on a store product",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Author Firebase Auth UID" },
+        "productId": { "type": "string", "description": "Target product ID" },
+        "authorName": { "type": "string", "description": "Reviewer display name" },
+        "rating": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "comment": { "type": "string", "description": "Customer review comment" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "productId", "authorName", "rating", "comment", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -115,6 +177,22 @@
     "/users/{userId}/orders/{orderId}": {
       "schema": { "$ref": "#/entities/StoreOrder" },
       "description": "Per-user submitted checkout orders"
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/UserNotification" },
+      "description": "Per-user instant notification feed for daily offers, order updates, and rewards"
+    },
+    "/users/{userId}/loyalty/{loyaltyDocId}": {
+      "schema": { "$ref": "#/entities/LoyaltySummary" },
+      "description": "Per-user loyalty points summary document (summary)"
+    },
+    "/users/{userId}/loyaltyTransactions/{txId}": {
+      "schema": { "$ref": "#/entities/LoyaltyTransaction" },
+      "description": "Per-user immutable loyalty points earn and redeem history"
+    },
+    "/productReviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/ProductReview" },
+      "description": "Shared customer product ratings and comments readable by signed-in users and writable only by author"
     }
   }
 }

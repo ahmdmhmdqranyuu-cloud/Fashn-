@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -8,117 +9,196 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.example.data.cloud.FirestoreRepository
+import com.example.data.local.LocalStoreDatabase
+import com.example.data.local.LocalStoreRepository
 import com.example.data.model.AppTab
 import com.example.data.model.OverlayScreen
 import com.example.ui.StoreViewModel
-import com.example.ui.auth.AuthScreen
-import com.example.ui.auth.signOutFromFirebase
+import com.example.ui.ai.AiAssistantViewModel
 import com.example.ui.components.AdvancedFilterSheet
 import com.example.ui.components.StoreBottomBar
 import com.example.ui.screens.AccountScreen
+import com.example.ui.screens.AiAssistantScreen
 import com.example.ui.screens.CartScreen
 import com.example.ui.screens.CategoriesScreen
 import com.example.ui.screens.CheckoutScreen
+import com.example.ui.screens.DirectOrderScreen
 import com.example.ui.screens.FavoritesScreen
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.LegalDocumentScreen
+import com.example.ui.screens.LoyaltyScreen
 import com.example.ui.screens.NotificationsScreen
 import com.example.ui.screens.OffersListScreen
+import com.example.ui.screens.OrderTrackingScreen
+import com.example.ui.screens.PolicyReconsentScreen
 import com.example.ui.screens.ProductDetailScreen
 import com.example.ui.screens.ProductManagementScreen
+import com.example.ui.screens.SimpleAuthScreen
 import com.example.ui.theme.AlfashnStoreTheme
-import com.google.firebase.Firebase
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.FirebaseUser
-import com.google.firebase.auth.auth
-import com.google.firebase.firestore.FirebaseFirestore
-import kotlinx.coroutines.channels.awaitClose
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
+import com.example.ui.theme.BadgeRed
+import com.example.ui.theme.BrandOrange
+import com.example.util.LegalPolicies
+import com.example.util.ProductShareHelper
+import com.example.util.StoreNotificationHelper
+import com.example.util.buildOrderWhatsAppMessage
+import com.example.util.configureAppCheck
+import com.example.util.openWhatsAppOrder
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
-
-private fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
-    val listener = FirebaseAuth.AuthStateListener { auth ->
-        trySend(auth.currentUser)
-    }
-    addAuthStateListener(listener)
-    awaitClose { removeAuthStateListener(listener) }
-}
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private val deepLinkProductId = MutableStateFlow<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // STEP 1: Configure Firebase App Check before any Compose UI or ViewModels.
+        configureAppCheck(this, intent)
+
+        StoreNotificationHelper.ensureChannels(this)
+        handleIncomingDeepLink(intent)
         enableEdgeToEdge()
         setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 AlfashnStoreTheme {
-                    AuthGatedRoot()
+                    val pendingDeepLinkId by deepLinkProductId.collectAsStateWithLifecycle()
+                    StoreRoot(
+                        pendingDeepLinkProductId = pendingDeepLinkId,
+                        onDeepLinkConsumed = { deepLinkProductId.value = null }
+                    )
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingDeepLink(intent)
+    }
+
+    private fun handleIncomingDeepLink(intent: Intent?) {
+        val productId = ProductShareHelper.extractProductIdFromUri(intent?.data)
+        if (!productId.isNullOrBlank()) {
+            deepLinkProductId.value = productId
         }
     }
 }
 
 @Composable
-private fun AuthGatedRoot() {
-    val auth = remember { Firebase.auth }
-    val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
-    val user = currentUser
-
-    if (user == null) {
-        AuthScreen(onAuthSuccess = {})
-    } else {
-        key(user.uid) {
-            val viewModel: StoreViewModel = viewModel(
-                key = user.uid,
-                factory = viewModelFactory {
-                    initializer {
-                        val app = checkNotNull(this[APPLICATION_KEY]) {
-                            "APPLICATION_KEY missing from CreationExtras"
-                        }
-                        val databaseId = app.getString(R.string.firestore_database_id)
-                        val db = FirebaseFirestore.getInstance(databaseId)
-                        StoreViewModel(
-                            firestoreRepository = FirestoreRepository(db, auth),
-                            currentUserId = user.uid,
-                            initialDisplayName = user.displayName ?: ""
-                        )
-                    }
+private fun StoreRoot(
+    pendingDeepLinkProductId: String?,
+    onDeepLinkConsumed: () -> Unit
+) {
+    val storeViewModel: StoreViewModel = viewModel(
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY]) {
+                    "APPLICATION_KEY missing from CreationExtras"
                 }
-            )
-            AlfashnStoreApp(
-                viewModel = viewModel,
-                userDisplayName = user.displayName ?: "",
-                userEmail = user.email ?: ""
+                val db = LocalStoreDatabase.getInstance(app)
+                StoreViewModel(LocalStoreRepository(db.dao()))
+            }
+        }
+    )
+    val aiViewModel: AiAssistantViewModel = viewModel()
+    val uiState by storeViewModel.uiState.collectAsStateWithLifecycle()
+    var preAuthLegalPage by remember { mutableStateOf<Boolean?>(null) } // true=privacy, false=terms
+
+    LaunchedEffect(pendingDeepLinkProductId, uiState.profileLoaded, uiState.profile) {
+        val targetId = pendingDeepLinkProductId ?: return@LaunchedEffect
+        if (uiState.profileLoaded && uiState.profile != null && LegalPolicies.hasAcceptedCurrentPolicy(uiState.profile)) {
+            storeViewModel.openProductDetail(targetId)
+            onDeepLinkConsumed()
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        when {
+            !uiState.profileLoaded -> {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = BrandOrange)
+                }
+            }
+            uiState.profile == null -> {
+                SimpleAuthScreen(
+                    onCreateAccount = { name, age, address, policyVersion ->
+                        storeViewModel.createAccount(name, age, address, policyVersion)
+                    },
+                    onOpenPrivacyPolicy = { preAuthLegalPage = true },
+                    onOpenTermsOfUse = { preAuthLegalPage = false }
+                )
+            }
+            !LegalPolicies.hasAcceptedCurrentPolicy(uiState.profile) -> {
+                PolicyReconsentScreen(
+                    currentVersion = LegalPolicies.CURRENT_POLICY_VERSION,
+                    onAcceptUpdatedPolicy = {
+                        storeViewModel.acceptUpdatedPolicy(LegalPolicies.CURRENT_POLICY_VERSION)
+                    },
+                    onOpenPrivacyPolicy = { preAuthLegalPage = true },
+                    onOpenTermsOfUse = { preAuthLegalPage = false },
+                    onDeleteAccountAndExit = { storeViewModel.deleteAllAccountData() }
+                )
+            }
+            else -> {
+                AlfashnStoreApp(
+                    viewModel = storeViewModel,
+                    aiViewModel = aiViewModel
+                )
+            }
+        }
+
+        if (preAuthLegalPage != null) {
+            LegalDocumentScreen(
+                isPrivacyPolicy = preAuthLegalPage == true,
+                onBack = { preAuthLegalPage = null }
             )
         }
     }
@@ -127,18 +207,28 @@ private fun AuthGatedRoot() {
 @Composable
 fun AlfashnStoreApp(
     viewModel: StoreViewModel,
-    userDisplayName: String,
-    userEmail: String
+    aiViewModel: AiAssistantViewModel
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val profile = uiState.profile
 
     LaunchedEffect(Unit) {
         viewModel.toastMessage.collectLatest { message ->
             snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.instantAlert.collectLatest { alert ->
+            StoreNotificationHelper.postInstantNotification(
+                context = context,
+                channelId = alert.channelId,
+                title = alert.title,
+                body = alert.body
+            )
         }
     }
 
@@ -188,15 +278,88 @@ fun AlfashnStoreApp(
                                 ProductDetailScreen(
                                     product = product,
                                     isFavorite = product.id in uiState.favoriteIds,
+                                    reviews = uiState.reviewsForProduct(product.id),
+                                    currentUserId = uiState.currentUserId,
+                                    isSubmittingReview = uiState.isSubmitting,
                                     onBack = viewModel::popOverlay,
                                     onToggleFavorite = { viewModel.toggleFavorite(product.id) },
                                     onAddToCart = { variant, color, qty ->
                                         viewModel.addToCart(product, variant, color, qty)
+                                    },
+                                    onOrderNowWhatsApp = { variant, color, qty ->
+                                        viewModel.openDirectWhatsAppOrder(product.id, variant, color, qty)
+                                    },
+                                    onSubmitReview = { rating, comment, onDone ->
+                                        viewModel.submitProductReview(
+                                            productId = product.id,
+                                            rating = rating,
+                                            comment = comment,
+                                            authorNameFallback = profile?.name.orEmpty(),
+                                            onDone = onDone
+                                        )
+                                    },
+                                    onDeleteReview = viewModel::deleteProductReview
+                                )
+                            } else {
+                                viewModel.popOverlay()
+                            }
+                        }
+
+                        is OverlayScreen.DirectWhatsAppOrder -> {
+                            val product = uiState.productById(target.productId)
+                            if (product != null) {
+                                DirectOrderScreen(
+                                    product = product,
+                                    initialVariant = target.variant,
+                                    initialColor = target.color,
+                                    initialQty = target.qty,
+                                    initialName = uiState.customerName,
+                                    initialAddress = uiState.deliveryAddress,
+                                    initialPhone = uiState.customerPhone,
+                                    onBack = viewModel::popOverlay,
+                                    onCreatePendingOrderAndOpenWhatsApp = { name, address, phone, details, qty, total, notes, message, onSavedOrderId ->
+                                        viewModel.createPendingDirectWhatsAppOrder(
+                                            productTitle = product.title,
+                                            productDetails = details,
+                                            customerName = name,
+                                            customerAddress = address,
+                                            customerPhone = phone,
+                                            quantity = qty,
+                                            totalPrice = total,
+                                            notes = notes,
+                                            onCreated = { createdId ->
+                                                onSavedOrderId(createdId)
+                                                val opened = openWhatsAppOrder(context, message)
+                                                if (!opened) {
+                                                    scope.launch {
+                                                        snackbarHostState.showSnackbar("تعذر فتح واتساب على هذا الجهاز")
+                                                    }
+                                                }
+                                            }
+                                        )
+                                    },
+                                    onConfirmMessageSent = viewModel::confirmDirectOrderSent,
+                                    onReopenWhatsApp = { message ->
+                                        val opened = openWhatsAppOrder(context, message)
+                                        if (!opened) {
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar("تعذر فتح واتساب على هذا الجهاز")
+                                            }
+                                        }
                                     }
                                 )
                             } else {
                                 viewModel.popOverlay()
                             }
+                        }
+
+                        OverlayScreen.AiAssistant -> {
+                            AiAssistantScreen(
+                                aiViewModel = aiViewModel,
+                                visibleProducts = uiState.allProducts,
+                                customerName = uiState.customerName,
+                                onBack = viewModel::popOverlay
+                            )
                         }
 
                         OverlayScreen.OffersList -> {
@@ -212,9 +375,19 @@ fun AlfashnStoreApp(
 
                         OverlayScreen.Notifications -> {
                             NotificationsScreen(
-                                notifications = uiState.notifications,
+                                cloudNotifications = uiState.cloudNotifications,
+                                fallbackNotifications = uiState.notifications,
                                 onBack = viewModel::popOverlay,
-                                onMarkAllRead = viewModel::markAllNotificationsRead
+                                onMarkAllRead = viewModel::markAllNotificationsRead,
+                                onNotificationClick = { notif ->
+                                    if (!notif.read) viewModel.markNotificationRead(notif.id)
+                                    when (notif.type) {
+                                        "ORDER" -> viewModel.openOrderTracking()
+                                        "LOYALTY" -> viewModel.openLoyalty()
+                                        else -> viewModel.openOffersList()
+                                    }
+                                },
+                                onSendDailyOfferAlert = viewModel::sendDailyOfferAlertNow
                             )
                         }
 
@@ -230,8 +403,21 @@ fun AlfashnStoreApp(
                                 onPromoChange = viewModel::updatePromoCode,
                                 onApplyPromo = viewModel::applyPromoCode,
                                 onClearPromo = viewModel::clearPromoCode,
+                                onSelectLoyaltyPoints = viewModel::selectLoyaltyRedemption,
+                                onOpenLoyalty = viewModel::openLoyalty,
                                 onSubmitOrder = viewModel::submitOrder,
-                                onGoToOrders = { viewModel.selectTab(AppTab.ACCOUNT) }
+                                onSendWhatsAppMessage = { message ->
+                                    val opened = openWhatsAppOrder(context, message)
+                                    if (!opened) {
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("تعذر فتح واتساب على هذا الجهاز")
+                                        }
+                                    }
+                                },
+                                onGoToOrderTracking = {
+                                    viewModel.selectTab(AppTab.ACCOUNT)
+                                    viewModel.openOrderTracking()
+                                }
                             )
                         }
 
@@ -240,7 +426,50 @@ fun AlfashnStoreApp(
                                 uiState = uiState,
                                 onBack = viewModel::popOverlay,
                                 onSaveProduct = viewModel::saveProduct,
+                                onToggleVisibility = viewModel::toggleProductVisibility,
                                 onDeleteProduct = viewModel::deleteProduct
+                            )
+                        }
+
+                        OverlayScreen.OrderTracking -> {
+                            OrderTrackingScreen(
+                                orders = uiState.orders,
+                                onBack = viewModel::popOverlay,
+                                onAdvanceOrderStatus = viewModel::advanceOrderStatus,
+                                onSendWhatsApp = { order ->
+                                    val opened = openWhatsAppOrder(context, buildOrderWhatsAppMessage(order))
+                                    if (!opened) {
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("تعذر فتح واتساب على هذا الجهاز")
+                                        }
+                                    }
+                                },
+                                onStartShopping = { viewModel.selectTab(AppTab.HOME) }
+                            )
+                        }
+
+                        OverlayScreen.Loyalty -> {
+                            LoyaltyScreen(
+                                summary = uiState.loyaltySummary,
+                                transactions = uiState.loyaltyTransactions,
+                                selectedRedeemPoints = uiState.effectiveLoyaltyPoints,
+                                onSelectReward = viewModel::selectLoyaltyRedemption,
+                                onGoToCart = { viewModel.selectTab(AppTab.CART) },
+                                onBack = viewModel::popOverlay
+                            )
+                        }
+
+                        OverlayScreen.PrivacyPolicy -> {
+                            LegalDocumentScreen(
+                                isPrivacyPolicy = true,
+                                onBack = viewModel::popOverlay
+                            )
+                        }
+
+                        OverlayScreen.TermsOfUse -> {
+                            LegalDocumentScreen(
+                                isPrivacyPolicy = false,
+                                onBack = viewModel::popOverlay
                             )
                         }
 
@@ -262,7 +491,9 @@ fun AlfashnStoreApp(
                                 onOffersClick = viewModel::openOffersList,
                                 onProductClick = viewModel::openProductDetail,
                                 onToggleFavorite = viewModel::toggleFavorite,
-                                onQuickAdd = { viewModel.addToCart(it) }
+                                onQuickAdd = { viewModel.addToCart(it) },
+                                onAdminShieldDoubleTap = viewModel::openAdminPasswordDialog,
+                                onOpenAiAssistant = viewModel::openAiAssistant
                             )
                         }
 
@@ -305,17 +536,30 @@ fun AlfashnStoreApp(
 
                         AppTab.ACCOUNT -> {
                             AccountScreen(
-                                userDisplayName = userDisplayName,
-                                userEmail = userEmail,
+                                userDisplayName = profile?.name.orEmpty(),
+                                userAge = profile?.age ?: 0,
+                                userAddress = profile?.address.orEmpty(),
+                                userPhone = profile?.phone.orEmpty(),
                                 uiState = uiState,
                                 onToggleDarkTheme = viewModel::toggleDarkTheme,
+                                onUpdateProfile = viewModel::updateProfile,
                                 onOpenNotifications = viewModel::openNotifications,
                                 onOpenFavorites = { viewModel.selectTab(AppTab.FAVORITES) },
-                                onOpenProductManagement = viewModel::openProductManagement,
+                                onOpenOrderTracking = viewModel::openOrderTracking,
+                                onOpenLoyalty = viewModel::openLoyalty,
                                 onAdvanceOrderStatus = viewModel::advanceOrderStatus,
-                                onSignOut = {
-                                    signOutFromFirebase(credentialManager, scope)
-                                }
+                                onSendOrderWhatsApp = { order ->
+                                    val opened = openWhatsAppOrder(context, buildOrderWhatsAppMessage(order))
+                                    if (!opened) {
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("تعذر فتح واتساب على هذا الجهاز")
+                                        }
+                                    }
+                                },
+                                onOpenPrivacyPolicy = viewModel::openPrivacyPolicy,
+                                onOpenTermsOfUse = viewModel::openTermsOfUse,
+                                onDeleteAccountAndData = viewModel::deleteAllAccountData,
+                                onSignOut = viewModel::signOutLocal
                             )
                         }
                     }
@@ -342,5 +586,83 @@ fun AlfashnStoreApp(
                 }
             )
         }
+
+        if (uiState.showAdminPasswordDialog) {
+            AdminPasswordDialog(
+                errorMessage = uiState.adminPasswordError,
+                onDismiss = viewModel::dismissAdminPasswordDialog,
+                onSubmit = { password -> viewModel.submitAdminPassword(password) }
+            )
+        }
     }
+}
+
+@Composable
+private fun AdminPasswordDialog(
+    errorMessage: String?,
+    onDismiss: () -> Unit,
+    onSubmit: (String) -> Unit
+) {
+    var password by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                imageVector = Icons.Rounded.Shield,
+                contentDescription = null,
+                tint = BrandOrange
+            )
+        },
+        title = {
+            Text(
+                text = "دخول لوحة الإدارة",
+                fontWeight = FontWeight.ExtraBold
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "أدخل كلمة المرور للمتابعة إلى إدارة المنتجات.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("كلمة المرور") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    isError = errorMessage != null,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_password_input")
+                )
+                errorMessage?.let {
+                    Text(
+                        text = it,
+                        color = BadgeRed,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.testTag("admin_password_error")
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSubmit(password) },
+                colors = ButtonDefaults.buttonColors(containerColor = BrandOrange),
+                modifier = Modifier.testTag("admin_password_submit_button")
+            ) {
+                Text("دخول")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("إلغاء")
+            }
+        },
+        modifier = Modifier.testTag("admin_password_dialog")
+    )
 }
