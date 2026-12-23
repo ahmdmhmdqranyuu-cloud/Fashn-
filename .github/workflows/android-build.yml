@@ -27,16 +27,29 @@ jobs:
           java-version: '17'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-37.0 platforms;android-36 build-tools;37.0.0'
+
+      - name: Verify Android SDK and accept licenses
+        run: |
+          SDK_DIR="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          echo "Using Android SDK at: $SDK_DIR"
+          yes | sdkmanager --licenses > /dev/null || true
+          test -d "$SDK_DIR/platform-tools"
+          test -d "$SDK_DIR/platforms/android-37.0"
+          test -d "$SDK_DIR/platforms/android-36"
+          test -d "$SDK_DIR/build-tools/37.0.0"
+          ls -la "$SDK_DIR/platforms" "$SDK_DIR/build-tools"
 
       - name: Setup Gradle cache
         uses: gradle/actions/setup-gradle@v4
 
       - name: Ensure gradlew is executable
         run: |
-          if [ -f ./gradlew ]; then
-            chmod +x ./gradlew
-          fi
+          test -f ./gradlew
+          test -f ./gradle/wrapper/gradle-wrapper.jar
+          chmod +x ./gradlew
 
       - name: Restore google-services.json from Secret (if missing)
         env:
@@ -68,8 +81,9 @@ jobs:
 
       - name: Verify Debug APK exists
         run: |
-          test -f app/build/outputs/apk/debug/app-debug.apk
+          test -s app/build/outputs/apk/debug/app-debug.apk
           ls -lh app/build/outputs/apk/debug/app-debug.apk
+          echo "Debug APK verified successfully."
 
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
@@ -112,10 +126,11 @@ jobs:
       - name: Verify Signed Release APK & AAB exist
         if: steps.signing_check.outputs.configured == 'true'
         run: |
-          test -f app/build/outputs/apk/release/app-release.apk
-          test -f app/build/outputs/bundle/release/app-release.aab
+          test -s app/build/outputs/apk/release/app-release.apk
+          test -s app/build/outputs/bundle/release/app-release.aab
           ls -lh app/build/outputs/apk/release/app-release.apk
           ls -lh app/build/outputs/bundle/release/app-release.aab
+          echo "Signed Release APK and AAB verified successfully."
 
       - name: Upload Release APK Artifact
         if: steps.signing_check.outputs.configured == 'true'
