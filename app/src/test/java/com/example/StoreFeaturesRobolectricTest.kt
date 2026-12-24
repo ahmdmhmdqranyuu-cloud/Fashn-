@@ -44,7 +44,8 @@ import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+// Pinned to API 35 because Robolectric 4.16.1 requires Java 21 for API 36, while CI runs JDK 17.
+@Config(sdk = [35])
 class StoreFeaturesRobolectricTest {
 
     @get:Rule

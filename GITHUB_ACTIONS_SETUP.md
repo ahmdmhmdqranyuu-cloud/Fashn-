@@ -3,7 +3,7 @@
 تم تجهيز ملف العمل في:
 `.github/workflows/android-build.yml`
 
-يستخدم سير العمل **JDK 17** و **`android-actions/setup-android@v4`** مع الحزم الحديثة (`platform-tools`، `platforms;android-37.0`، `platforms;android-36`، `build-tools;37.0.0`) بدون الحزمة القديمة المحذوفة `tools`.
+يستخدم سير العمل **JDK 17** و **`android-actions/setup-android@v4`** مع الحزم الحديثة (`platform-tools`، `platforms;android-37.0`، `platforms;android-35`، `build-tools;37.0.0`) بدون الحزمة القديمة المحذوفة `tools`، ومثبّتة اختبارات Robolectric 4.16.1 على **API 35** المتوافق مع JDK 17.
 
 ## 1) مفاتيح التوقيع المطلوبة في GitHub Secrets
 لا تضع أي كلمات مرور أو ملفات `.jks` داخل المستودع. أضف الأسرار التالية من:

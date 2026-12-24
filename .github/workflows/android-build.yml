@@ -29,7 +29,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools platforms;android-37.0 platforms;android-36 build-tools;37.0.0'
+          packages: 'platform-tools platforms;android-37.0 platforms;android-35 build-tools;37.0.0'
 
       - name: Verify Android SDK and accept licenses
         run: |
@@ -38,7 +38,7 @@ jobs:
           yes | sdkmanager --licenses > /dev/null || true
           test -d "$SDK_DIR/platform-tools"
           test -d "$SDK_DIR/platforms/android-37.0"
-          test -d "$SDK_DIR/platforms/android-36"
+          test -d "$SDK_DIR/platforms/android-35"
           test -d "$SDK_DIR/build-tools/37.0.0"
           ls -la "$SDK_DIR/platforms" "$SDK_DIR/build-tools"
 
