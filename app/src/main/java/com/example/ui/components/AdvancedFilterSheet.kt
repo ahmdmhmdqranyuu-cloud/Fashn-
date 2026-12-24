@@ -114,7 +114,7 @@ fun AdvancedFilterSheet(
                     label = { Text("الكل", fontWeight = FontWeight.Bold) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = BrandOrange,
-                        selectedLabelColor = Color.White
+                        selectedLabelColor = com.example.ui.theme.BeigeOnAccent
                     )
                 )
                 CatalogData.categories.forEach { cat ->
@@ -125,7 +125,7 @@ fun AdvancedFilterSheet(
                         label = { Text(cat.title, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = BrandOrange,
-                            selectedLabelColor = Color.White
+                            selectedLabelColor = com.example.ui.theme.BeigeOnAccent
                         ),
                         modifier = Modifier.testTag("filter_cat_${cat.id.key}")
                     )
@@ -155,7 +155,7 @@ fun AdvancedFilterSheet(
                         Text(
                             text = size,
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (sel) Color.White else MaterialTheme.colorScheme.onSurface,
+                            color = if (sel) com.example.ui.theme.BeigeOnAccent else MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                         )
                     }
@@ -203,7 +203,7 @@ fun AdvancedFilterSheet(
                                     Icon(
                                         Icons.Rounded.Check,
                                         null,
-                                        tint = if (name == "أبيض" || name == "بيج" || name == "فضي") Color.Black else Color.White,
+                                        tint = if (name == "أبيض" || name == "بيج" || name == "فضي") Color.Black else com.example.ui.theme.BeigeOnAccent,
                                         modifier = Modifier.size(12.dp)
                                     )
                                 }
@@ -355,7 +355,7 @@ private fun PricePresetChip(
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+            color = if (selected) com.example.ui.theme.BeigeOnAccent else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
         )
     }

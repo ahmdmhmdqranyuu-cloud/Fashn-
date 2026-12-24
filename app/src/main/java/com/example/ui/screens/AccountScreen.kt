@@ -126,12 +126,12 @@ fun AccountScreen(
                         modifier = Modifier
                             .size(62.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.24f))
+                            .background(com.example.ui.theme.BeigeOnAccent.copy(alpha = 0.24f))
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Person,
                             contentDescription = "حساب العميل",
-                            tint = Color.White,
+                            tint = com.example.ui.theme.BeigeOnAccent,
                             modifier = Modifier.size(34.dp)
                         )
                     }
@@ -139,19 +139,19 @@ fun AccountScreen(
                         Text(
                             text = userDisplayName.ifBlank { "عميل متجر الفشن" },
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                            color = Color.White
+                            color = com.example.ui.theme.BeigeOnAccent
                         )
                         val ageLine = if (userAge > 0) "السن: $userAge سنة" else "عضو متجر الفشن"
                         Text(
                             text = "$ageLine • ${userAddress.ifBlank { "مدينة الفشن" }}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.92f)
+                            color = com.example.ui.theme.BeigeOnAccent.copy(alpha = 0.92f)
                         )
                         if (userPhone.isNotBlank()) {
                             Text(
                                 text = "هاتف: $userPhone",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.9f)
+                                color = com.example.ui.theme.BeigeOnAccent.copy(alpha = 0.9f)
                             )
                         }
                     }
@@ -159,13 +159,13 @@ fun AccountScreen(
                         onClick = { showEditProfileDialog = true },
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.22f))
+                            .background(com.example.ui.theme.BeigeOnAccent.copy(alpha = 0.22f))
                             .testTag("edit_profile_button")
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Edit,
                             contentDescription = "تعديل البيانات",
-                            tint = Color.White
+                            tint = com.example.ui.theme.BeigeOnAccent
                         )
                     }
                 }
@@ -197,7 +197,7 @@ fun AccountScreen(
                             .clip(RoundedCornerShape(14.dp))
                             .background(SuccessGreen)
                     ) {
-                        Icon(Icons.Rounded.LocalShipping, null, tint = Color.White, modifier = Modifier.size(24.dp))
+                        Icon(Icons.Rounded.LocalShipping, null, tint = com.example.ui.theme.BeigeOnAccent, modifier = Modifier.size(24.dp))
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -241,7 +241,7 @@ fun AccountScreen(
                             .clip(RoundedCornerShape(14.dp))
                             .background(BrandGoldAccent)
                     ) {
-                        Icon(Icons.Rounded.Stars, null, tint = Color.White, modifier = Modifier.size(26.dp))
+                        Icon(Icons.Rounded.Stars, null, tint = com.example.ui.theme.BeigeOnAccent, modifier = Modifier.size(26.dp))
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(

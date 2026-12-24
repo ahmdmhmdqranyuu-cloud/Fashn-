@@ -101,13 +101,13 @@ fun AdminDashboardTab(
                                 modifier = Modifier
                                     .size(44.dp)
                                     .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.22f)),
+                                    .background(com.example.ui.theme.BeigeOnAccent.copy(alpha = 0.22f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.AdminPanelSettings,
                                     contentDescription = "حساب المدير",
-                                    tint = Color.White,
+                                    tint = com.example.ui.theme.BeigeOnAccent,
                                     modifier = Modifier.size(26.dp)
                                 )
                             }
@@ -115,7 +115,7 @@ fun AdminDashboardTab(
                                 Text(
                                     text = "أهلاً، ${session.displayName}",
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                    color = Color.White
+                                    color = com.example.ui.theme.BeigeOnAccent
                                 )
                                 Text(
                                     text = if (session.isSuperAdmin) {
@@ -124,7 +124,7 @@ fun AdminDashboardTab(
                                         "مدير قسم: ${session.assignedCategories.size} قسم مخصّص"
                                     },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.9f)
+                                    color = com.example.ui.theme.BeigeOnAccent.copy(alpha = 0.9f)
                                 )
                             }
                         }
@@ -353,8 +353,8 @@ private fun SyncStatusStrip(
     onSyncClick: () -> Unit
 ) {
     val (icon, label, tint) = when (status) {
-        is CloudSyncStatus.Offline -> Triple(Icons.Rounded.CloudOff, "وضع محلي (بدون مزامنة سحابية حالياً)", Color.White.copy(alpha = 0.9f))
-        is CloudSyncStatus.Syncing -> Triple(Icons.Rounded.CloudSync, status.message, Color.White)
+        is CloudSyncStatus.Offline -> Triple(Icons.Rounded.CloudOff, "وضع محلي (بدون مزامنة سحابية حالياً)", com.example.ui.theme.BeigeOnAccent.copy(alpha = 0.9f))
+        is CloudSyncStatus.Syncing -> Triple(Icons.Rounded.CloudSync, status.message, com.example.ui.theme.BeigeOnAccent)
         is CloudSyncStatus.Synced -> Triple(Icons.Rounded.CloudDone, status.summary, Color(0xFFC8E6C9))
         is CloudSyncStatus.Error -> Triple(Icons.Rounded.ErrorOutline, status.message, Color(0xFFFFE0B2))
     }
@@ -374,7 +374,7 @@ private fun SyncStatusStrip(
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.White,
+                color = com.example.ui.theme.BeigeOnAccent,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
@@ -382,7 +382,7 @@ private fun SyncStatusStrip(
             Button(
                 onClick = onSyncClick,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color.White,
+                    containerColor = com.example.ui.theme.BeigeOnAccent,
                     contentColor = BrandOrangeDeep
                 ),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),

@@ -93,6 +93,11 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.ui.graphics.Path
 import com.example.ui.theme.BadgeRed
+import com.example.ui.theme.BeigeBorder
+import com.example.ui.theme.BeigeLip
+import com.example.ui.theme.BeigeOnAccent
+import com.example.ui.theme.BeigeSurface
+import com.example.ui.theme.BeigeSurfaceVariant
 import com.example.ui.theme.BrandGoldAccent
 import com.example.ui.theme.BrandOrange
 import com.example.ui.theme.BrandOrangeBright
@@ -300,7 +305,7 @@ fun BrandHeader(
                             Icon(
                                 imageVector = Icons.Rounded.Shield,
                                 contentDescription = "حماية المتجر",
-                                tint = Color.White.copy(alpha = 0.72f),
+                                tint = BeigeOnAccent.copy(alpha = 0.72f),
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -312,7 +317,7 @@ fun BrandHeader(
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.ExtraBold
                         ),
-                        color = Color.White,
+                        color = BeigeOnAccent,
                         maxLines = 1,
                         modifier = Modifier.offset(y = (-2).dp)
                     )
@@ -335,9 +340,9 @@ fun BrandHeader(
                         // Raised 3D pure-white framed bell disc
                         Surface(
                             shape = CircleShape,
-                            color = Color(0xFFFFFBF6),
+                            color = BeigeSurface,
                             shadowElevation = 10.dp,
-                            border = BorderStroke(3.dp, Color.White),
+                            border = BorderStroke(3.dp, BeigeBorder),
                             modifier = Modifier.size(46.dp)
                         ) {}
                         IconButton(
@@ -357,7 +362,7 @@ fun BrandHeader(
                                 shape = CircleShape,
                                 color = BrandOrange,
                                 shadowElevation = 5.dp,
-                                border = BorderStroke(2.dp, Color.White),
+                                border = BorderStroke(2.dp, BeigeBorder),
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
                                     .offset(x = (-1).dp, y = 1.dp)
@@ -370,7 +375,7 @@ fun BrandHeader(
                                             fontSize = 9.5.sp,
                                             lineHeight = 9.5.sp
                                         ),
-                                        color = Color.White,
+                                        color = BeigeOnAccent,
                                         fontWeight = FontWeight.ExtraBold
                                     )
                                 }
@@ -389,9 +394,9 @@ fun BrandHeader(
                         ) {}
                         Surface(
                             shape = RoundedCornerShape(18.dp),
-                            color = Color(0xFFFFFBF6),
+                            color = BeigeSurface,
                             shadowElevation = 9.dp,
-                            border = BorderStroke(2.5.dp, Color.White),
+                            border = BorderStroke(2.5.dp, BeigeBorder),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(18.dp))
@@ -463,7 +468,7 @@ fun SearchAndFilterBar(
         // 3D bottom bevel depth lip
         Surface(
             shape = RoundedCornerShape(28.dp),
-            color = Color(0xFFDFCEB8),
+            color = BeigeLip,
             modifier = Modifier
                 .matchParentSize()
                 .offset(y = 3.5.dp)
@@ -479,8 +484,8 @@ fun SearchAndFilterBar(
                     spotColor = Color(0xFF8C5320).copy(alpha = 0.28f)
                 ),
             shape = RoundedCornerShape(28.dp),
-            color = Color(0xFFFFFDF9),
-            border = BorderStroke(3.dp, Color.White)
+            color = BeigeSurface,
+            border = BorderStroke(3.dp, BeigeBorder)
         ) {
             Row(
                 modifier = Modifier
@@ -495,7 +500,7 @@ fun SearchAndFilterBar(
                     shape = CircleShape,
                     color = BrandTealSoft,
                     shadowElevation = 4.dp,
-                    border = BorderStroke(2.dp, Color.White),
+                    border = BorderStroke(2.dp, BeigeBorder),
                     modifier = Modifier.size(36.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -570,7 +575,7 @@ fun SearchAndFilterBar(
                             shape = RoundedCornerShape(13.dp),
                             color = Color.Transparent,
                             shadowElevation = 6.dp,
-                            border = BorderStroke(2.dp, Color.White),
+                            border = BorderStroke(2.dp, BeigeBorder),
                             modifier = Modifier.size(38.dp)
                         ) {
                             Box(
@@ -586,7 +591,7 @@ fun SearchAndFilterBar(
                                 Icon(
                                     imageVector = Icons.Rounded.Tune,
                                     contentDescription = stringResource(R.string.cd_filter),
-                                    tint = Color.White,
+                                    tint = BeigeOnAccent,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -655,7 +660,7 @@ fun PromoBannerCarousel(
                         .width(width)
                         .clip(CircleShape)
                         .background(
-                            if (isSelected) Color.White else Color.White.copy(alpha = 0.5f)
+                            if (isSelected) BeigeOnAccent else BeigeOnAccent.copy(alpha = 0.5f)
                         )
                 )
             }
@@ -704,12 +709,12 @@ private fun PromoBannerCard(
             // Decorative concentric arcs + dot pattern for secondary promo banners
             Canvas(modifier = Modifier.fillMaxSize()) {
                 drawCircle(
-                    color = Color.White.copy(alpha = 0.14f),
+                    color = BeigeOnAccent.copy(alpha = 0.14f),
                     radius = size.height * 0.78f,
                     center = Offset(size.width * 0.14f, size.height * 0.60f)
                 )
                 drawCircle(
-                    color = Color.White.copy(alpha = 0.10f),
+                    color = BeigeOnAccent.copy(alpha = 0.10f),
                     radius = size.height * 0.45f,
                     center = Offset(size.width * 0.90f, size.height * 0.10f)
                 )
@@ -757,7 +762,7 @@ private fun PromoBannerCard(
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp
                 ),
-                color = Color.White,
+                color = BeigeOnAccent,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -768,7 +773,7 @@ private fun PromoBannerCard(
                     lineHeight = 34.sp,
                     fontWeight = FontWeight.ExtraBold
                 ),
-                color = Color.White
+                color = BeigeOnAccent
             )
             Text(
                 text = banner.headlineBottom,
@@ -776,14 +781,14 @@ private fun PromoBannerCard(
                     fontSize = 10.5.sp,
                     fontWeight = FontWeight.SemiBold
                 ),
-                color = Color.White.copy(alpha = 0.95f),
+                color = BeigeOnAccent.copy(alpha = 0.95f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(5.dp))
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = Color.White,
+                color = BeigeOnAccent,
                 shadowElevation = 2.dp
             ) {
                 Row(
@@ -826,16 +831,16 @@ fun SectionHeader(
         Box {
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = Color(0xFFDFCEB8),
+                color = BeigeLip,
                 modifier = Modifier
                     .matchParentSize()
                     .offset(y = 2.dp)
             ) {}
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = Color(0xFFFFFDF9),
+                color = BeigeSurface,
                 shadowElevation = 5.dp,
-                border = BorderStroke(2.dp, Color.White)
+                border = BorderStroke(2.dp, BeigeBorder)
             ) {
                 Text(
                     text = title,
@@ -859,9 +864,9 @@ fun SectionHeader(
                 ) {}
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = Color(0xFFFFF8EE),
+                    color = BeigeSurfaceVariant,
                     shadowElevation = 5.dp,
-                    border = BorderStroke(2.dp, Color.White),
+                    border = BorderStroke(2.dp, BeigeBorder),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(14.dp))
@@ -907,16 +912,16 @@ fun HomeCategoryTile(
     ) {
         Surface(
             shape = RoundedCornerShape(18.dp),
-            color = Color(0xFFDCCAB3),
+            color = BeigeLip,
             modifier = Modifier
                 .matchParentSize()
                 .offset(y = 3.dp)
         ) {}
         Surface(
             shape = RoundedCornerShape(18.dp),
-            color = Color(0xFFFFFDF9),
+            color = BeigeSurface,
             shadowElevation = 7.dp,
-            border = BorderStroke(2.8.dp, Color.White),
+            border = BorderStroke(2.8.dp, BeigeBorder),
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
@@ -949,7 +954,7 @@ fun HomeCategoryTile(
                             .background(
                                 Brush.verticalGradient(
                                     listOf(
-                                        Color.White.copy(alpha = 0.28f),
+                                        BeigeBorder.copy(alpha = 0.28f),
                                         Color.Transparent
                                     )
                                 )
@@ -994,7 +999,7 @@ fun HomeShortcutTile(
 ) {
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = Color.White,
+        color = BeigeOnAccent,
         shadowElevation = 2.dp,
         border = BorderStroke(0.8.dp, Color(0xFFF1E7DA)),
         modifier = modifier
@@ -1020,7 +1025,7 @@ fun HomeShortcutTile(
                     Icon(
                         imageVector = icon,
                         contentDescription = title,
-                        tint = Color.White,
+                        tint = BeigeOnAccent,
                         modifier = Modifier.size(28.dp)
                     )
                 }
@@ -1054,7 +1059,7 @@ fun HomeShortcutTile(
                             lineHeight = 9.sp,
                             fontWeight = FontWeight.ExtraBold
                         ),
-                        color = Color.White
+                        color = BeigeOnAccent
                     )
                 }
             }
@@ -1089,7 +1094,7 @@ fun CategoryCard(
                 center = Offset(size.width * 0.88f, size.height * 0.08f)
             )
             drawCircle(
-                color = Color.White.copy(alpha = 0.25f),
+                color = BeigeOnAccent.copy(alpha = 0.25f),
                 radius = size.width * 0.25f,
                 center = Offset(size.width * 0.12f, size.height * 0.90f)
             )
@@ -1149,7 +1154,7 @@ fun CategoryCard(
                 Spacer(modifier = Modifier.width(4.dp))
                 Surface(
                     shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.92f),
+                    color = BeigeOnAccent.copy(alpha = 0.92f),
                     shadowElevation = 1.dp,
                     modifier = Modifier.size(22.dp)
                 ) {
@@ -1184,7 +1189,7 @@ fun ProductCard(
         // 3D bottom depth bevel lip
         Surface(
             shape = RoundedCornerShape(20.dp),
-            color = Color(0xFFDFCEB8),
+            color = BeigeLip,
             modifier = Modifier
                 .matchParentSize()
                 .offset(y = 3.5.dp)
@@ -1197,8 +1202,8 @@ fun ProductCard(
                 .clickable(onClick = onProductClick)
                 .testTag("product_card_${product.id}"),
             shape = RoundedCornerShape(20.dp),
-            color = Color(0xFFFFFDF9),
-            border = BorderStroke(3.dp, Color.White),
+            color = BeigeSurface,
+            border = BorderStroke(3.dp, BeigeBorder),
             shadowElevation = 9.dp
         ) {
             Column(
@@ -1227,7 +1232,7 @@ fun ProductCard(
                             .background(
                                 Brush.verticalGradient(
                                     listOf(
-                                        Color.White.copy(alpha = 0.24f),
+                                        BeigeBorder.copy(alpha = 0.24f),
                                         Color.Transparent
                                     )
                                 )
@@ -1240,7 +1245,7 @@ fun ProductCard(
                             shape = RoundedCornerShape(10.dp),
                             color = BrandOrange,
                             shadowElevation = 4.dp,
-                            border = BorderStroke(1.8.dp, Color.White),
+                            border = BorderStroke(1.8.dp, BeigeBorder),
                             modifier = Modifier
                                 .align(Alignment.TopStart)
                                 .padding(6.dp)
@@ -1251,7 +1256,7 @@ fun ProductCard(
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 ),
-                                color = Color.White,
+                                color = BeigeOnAccent,
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                             )
                         }
@@ -1269,9 +1274,9 @@ fun ProductCard(
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = Color.White.copy(alpha = 0.96f),
+                            color = BeigeOnAccent.copy(alpha = 0.96f),
                             shadowElevation = 4.dp,
-                            border = BorderStroke(2.dp, Color.White),
+                            border = BorderStroke(2.dp, BeigeBorder),
                             modifier = Modifier.size(29.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -1294,9 +1299,9 @@ fun ProductCard(
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = Color.White.copy(alpha = 0.98f),
+                            color = BeigeOnAccent.copy(alpha = 0.98f),
                             shadowElevation = 5.dp,
-                            border = BorderStroke(2.dp, Color.White),
+                            border = BorderStroke(2.dp, BeigeBorder),
                             modifier = Modifier.size(30.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -1403,14 +1408,14 @@ fun ProductCard(
                                     shape = CircleShape,
                                     color = BrandOrange,
                                     shadowElevation = 5.dp,
-                                    border = BorderStroke(2.dp, Color.White),
+                                    border = BorderStroke(2.dp, BeigeBorder),
                                     modifier = Modifier.size(32.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
                                             imageVector = Icons.Rounded.Add,
                                             contentDescription = stringResource(R.string.cd_add_to_cart),
-                                            tint = Color.White,
+                                            tint = BeigeOnAccent,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -1455,9 +1460,9 @@ fun StoreBottomBar(
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter),
             shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
-            color = Color(0xFFFFFDF9),
+            color = BeigeSurface,
             shadowElevation = 18.dp,
-            border = BorderStroke(2.5.dp, Color.White)
+            border = BorderStroke(2.5.dp, BeigeBorder)
         ) {
             Row(
                 modifier = Modifier
@@ -1503,7 +1508,7 @@ fun StoreBottomBar(
                                     shape = RoundedCornerShape(15.dp),
                                     color = if (isSelected) BrandOrange else Color.Transparent,
                                     shadowElevation = if (isSelected) 6.dp else 0.dp,
-                                    border = if (isSelected) BorderStroke(2.dp, Color.White) else null,
+                                    border = if (isSelected) BorderStroke(2.dp, BeigeBorder) else null,
                                     modifier = Modifier
                                         .width(if (isSelected) 50.dp else 32.dp)
                                         .height(30.dp)
@@ -1512,7 +1517,7 @@ fun StoreBottomBar(
                                         Icon(
                                             imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
                                             contentDescription = stringResource(item.labelRes),
-                                            tint = if (isSelected) Color.White else BrandTealDeep,
+                                            tint = if (isSelected) BeigeOnAccent else BrandTealDeep,
                                             modifier = Modifier.size(21.dp)
                                         )
                                     }
@@ -1553,7 +1558,7 @@ fun StoreBottomBar(
                 shape = CircleShape,
                 color = Color.Transparent,
                 shadowElevation = 14.dp,
-                border = BorderStroke(4.5.dp, Color.White),
+                border = BorderStroke(4.5.dp, BeigeBorder),
                 modifier = Modifier
                     .size(66.dp)
                     .clip(CircleShape)
@@ -1574,7 +1579,7 @@ fun StoreBottomBar(
                     Icon(
                         imageVector = Icons.Rounded.ShoppingCart,
                         contentDescription = stringResource(R.string.nav_cart),
-                        tint = Color.White,
+                        tint = BeigeOnAccent,
                         modifier = Modifier.size(28.dp)
                     )
                 }
@@ -1584,7 +1589,7 @@ fun StoreBottomBar(
                     shape = CircleShape,
                     color = BrandOrange,
                     shadowElevation = 5.dp,
-                    border = BorderStroke(2.dp, Color.White),
+                    border = BorderStroke(2.dp, BeigeBorder),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .offset(x = (-2).dp, y = 2.dp)
@@ -1598,7 +1603,7 @@ fun StoreBottomBar(
                                 lineHeight = 9.5.sp,
                                 fontWeight = FontWeight.ExtraBold
                             ),
-                            color = Color.White
+                            color = BeigeOnAccent
                         )
                     }
                 }
@@ -1663,7 +1668,7 @@ fun EmptyStateView(
                 Text(
                     text = actionText,
                     style = MaterialTheme.typography.labelLarge,
-                    color = Color.White,
+                    color = BeigeOnAccent,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)
                 )
             }

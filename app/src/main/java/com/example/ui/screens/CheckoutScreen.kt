@@ -502,7 +502,7 @@ fun CheckoutScreen(
                                     label = { Text("بدون استبدال") },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = BrandOrange,
-                                        selectedLabelColor = Color.White
+                                        selectedLabelColor = com.example.ui.theme.BeigeOnAccent
                                     )
                                 )
                                 LoyaltyRules.rewardOptions
@@ -515,7 +515,7 @@ fun CheckoutScreen(
                                             label = { Text("${opt.pointsRequired} نقطة (-${opt.discountEgp.toInt()} ج.م)") },
                                             colors = FilterChipDefaults.filterChipColors(
                                                 selectedContainerColor = SuccessGreen,
-                                                selectedLabelColor = Color.White
+                                                selectedLabelColor = com.example.ui.theme.BeigeOnAccent
                                             )
                                         )
                                     }
@@ -605,7 +605,7 @@ fun CheckoutScreen(
                         .testTag("checkout_confirm_button")
                 ) {
                     if (uiState.isSubmitting) {
-                        CircularProgressIndicator(Modifier.size(22.dp), Color.White, strokeWidth = 2.dp)
+                        CircularProgressIndicator(Modifier.size(22.dp), com.example.ui.theme.BeigeOnAccent, strokeWidth = 2.dp)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("جارٍ تأكيد الطلب...", style = MaterialTheme.typography.labelLarge)
                     } else {

@@ -111,7 +111,7 @@ fun CategoriesScreen(
                         shape = RoundedCornerShape(20.dp),
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = BrandOrange,
-                            selectedLabelColor = Color.White,
+                            selectedLabelColor = com.example.ui.theme.BeigeOnAccent,
                             containerColor = MaterialTheme.colorScheme.surface
                         ),
                         border = FilterChipDefaults.filterChipBorder(
@@ -137,13 +137,13 @@ fun CategoriesScreen(
                             Icon(
                                 imageVector = Icons.Rounded.LocalOffer,
                                 contentDescription = null,
-                                tint = if (uiState.offersOnlyFilter) Color.White else BrandOrange
+                                tint = if (uiState.offersOnlyFilter) com.example.ui.theme.BeigeOnAccent else BrandOrange
                             )
                         },
                         shape = RoundedCornerShape(20.dp),
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = BrandOrange,
-                            selectedLabelColor = Color.White,
+                            selectedLabelColor = com.example.ui.theme.BeigeOnAccent,
                             containerColor = MaterialTheme.colorScheme.surface
                         ),
                         border = FilterChipDefaults.filterChipBorder(
@@ -169,7 +169,7 @@ fun CategoriesScreen(
                         shape = RoundedCornerShape(20.dp),
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = BrandOrange,
-                            selectedLabelColor = Color.White,
+                            selectedLabelColor = com.example.ui.theme.BeigeOnAccent,
                             containerColor = MaterialTheme.colorScheme.surface
                         ),
                         border = FilterChipDefaults.filterChipBorder(
@@ -241,7 +241,7 @@ fun CategoriesScreen(
             item(key = "pharmacy_compliance_banner") {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = Color(0xFFFFF8E1),
+                    color = com.example.ui.theme.BeigeSurfaceVariant,
                     border = BorderStroke(1.dp, Color(0xFFFFB300).copy(alpha = 0.55f)),
                     modifier = Modifier
                         .fillMaxWidth()

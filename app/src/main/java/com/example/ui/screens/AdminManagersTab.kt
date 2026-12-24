@@ -554,7 +554,7 @@ private fun ManagerEditorSheet(
                         label = { Text(cat.title) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = BrandOrange,
-                            selectedLabelColor = Color.White
+                            selectedLabelColor = com.example.ui.theme.BeigeOnAccent
                         ),
                         modifier = Modifier.testTag("mgr_cat_chip_${cat.id.key}")
                     )

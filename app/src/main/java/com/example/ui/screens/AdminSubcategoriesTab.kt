@@ -91,7 +91,7 @@ fun AdminSubcategoriesTab(
                     label = { Text(cat.title) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = BrandOrange,
-                        selectedLabelColor = Color.White
+                        selectedLabelColor = com.example.ui.theme.BeigeOnAccent
                     ),
                     modifier = Modifier.testTag("admin_sub_cat_${cat.id.key}")
                 )
@@ -107,7 +107,7 @@ fun AdminSubcategoriesTab(
                 item(key = "pharma_note") {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = Color(0xFFFFF8E1),
+                        color = com.example.ui.theme.BeigeSurfaceVariant,
                         border = BorderStroke(1.dp, Color(0xFFFFB300).copy(alpha = 0.55f))
                     ) {
                         Row(

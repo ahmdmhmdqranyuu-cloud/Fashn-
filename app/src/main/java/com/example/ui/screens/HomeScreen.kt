@@ -52,6 +52,10 @@ import com.example.ui.components.HomeCategoryTile
 import com.example.ui.components.ProductCard
 import com.example.ui.components.SearchAndFilterBar
 import com.example.ui.components.SectionHeader
+import com.example.ui.theme.BeigeBorder
+import com.example.ui.theme.BeigeLipTeal
+import com.example.ui.theme.BeigeOnAccent
+import com.example.ui.theme.BeigeSurface
 import com.example.ui.theme.BrandTeal
 import com.example.ui.theme.BrandTealBright
 import com.example.ui.theme.BrandTealDeep
@@ -280,15 +284,15 @@ fun HomeScreen(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(20.dp),
-                        color = Color(0xFFCCE6E4),
+                        color = BeigeLipTeal,
                         modifier = Modifier
                             .matchParentSize()
                             .offset(y = 3.5.dp)
                     ) {}
                     Surface(
                         shape = RoundedCornerShape(20.dp),
-                        color = Color(0xFFFFFDF9),
-                        border = BorderStroke(3.dp, Color.White),
+                        color = BeigeSurface,
+                        border = BorderStroke(3.dp, BeigeBorder),
                         shadowElevation = 10.dp,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -303,7 +307,7 @@ fun HomeScreen(
                                     Brush.horizontalGradient(
                                         listOf(
                                             BrandTeal.copy(alpha = 0.14f),
-                                            Color(0xFFFFFDF9)
+                                            BeigeSurface
                                         )
                                     )
                                 )
@@ -315,7 +319,7 @@ fun HomeScreen(
                                 shape = RoundedCornerShape(12.dp),
                                 color = Color.Transparent,
                                 shadowElevation = 5.dp,
-                                border = BorderStroke(2.dp, Color.White),
+                                border = BorderStroke(2.dp, BeigeBorder),
                                 modifier = Modifier.size(40.dp)
                             ) {
                                 Box(
@@ -329,7 +333,7 @@ fun HomeScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.AutoAwesome,
                                         contentDescription = "المساعد الذكي",
-                                        tint = Color.White,
+                                        tint = BeigeOnAccent,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }

@@ -141,7 +141,7 @@ fun CartScreen(
                             LinearProgressIndicator(
                                 progress = { progress },
                                 color = if (remaining <= 0.0) SuccessGreen else BrandOrange,
-                                trackColor = Color.White.copy(alpha = 0.7f),
+                                trackColor = com.example.ui.theme.BeigeOnAccent.copy(alpha = 0.7f),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(6.dp)

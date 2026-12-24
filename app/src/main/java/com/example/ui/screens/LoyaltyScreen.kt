@@ -149,12 +149,12 @@ fun LoyaltyScreen(
                                     modifier = Modifier
                                         .size(44.dp)
                                         .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.24f))
+                                        .background(com.example.ui.theme.BeigeOnAccent.copy(alpha = 0.24f))
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Stars,
                                         contentDescription = null,
-                                        tint = Color.White,
+                                        tint = com.example.ui.theme.BeigeOnAccent,
                                         modifier = Modifier.size(26.dp)
                                     )
                                 }
@@ -162,7 +162,7 @@ fun LoyaltyScreen(
                                     Text(
                                         text = "رصيدك الحالي",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = Color.White.copy(alpha = 0.9f)
+                                        color = com.example.ui.theme.BeigeOnAccent.copy(alpha = 0.9f)
                                     )
                                     Text(
                                         text = "${summary.balance} نقطة",
@@ -170,14 +170,14 @@ fun LoyaltyScreen(
                                             fontWeight = FontWeight.ExtraBold,
                                             fontSize = 26.sp
                                         ),
-                                        color = Color.White
+                                        color = com.example.ui.theme.BeigeOnAccent
                                     )
                                 }
                             }
 
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = Color.White.copy(alpha = 0.25f)
+                                color = com.example.ui.theme.BeigeOnAccent.copy(alpha = 0.25f)
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -187,13 +187,13 @@ fun LoyaltyScreen(
                                     Icon(
                                         Icons.Rounded.WorkspacePremium,
                                         contentDescription = null,
-                                        tint = Color.White,
+                                        tint = com.example.ui.theme.BeigeOnAccent,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
                                         text = "فئة ${summary.tierName()}",
                                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = Color.White
+                                        color = com.example.ui.theme.BeigeOnAccent
                                     )
                                 }
                             }
@@ -208,18 +208,18 @@ fun LoyaltyScreen(
                                     text = if (summary.totalEarned >= 1000) "أنت في أعلى مستوى!"
                                     else "التقدم نحو فئة ${summary.nextTierName()}",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.92f)
+                                    color = com.example.ui.theme.BeigeOnAccent.copy(alpha = 0.92f)
                                 )
                                 Text(
                                     text = "${summary.totalEarned} / ${summary.nextTierTarget()}",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = Color.White
+                                    color = com.example.ui.theme.BeigeOnAccent
                                 )
                             }
                             LinearProgressIndicator(
                                 progress = { progressToNext },
-                                color = Color.White,
-                                trackColor = Color.White.copy(alpha = 0.3f),
+                                color = com.example.ui.theme.BeigeOnAccent,
+                                trackColor = com.example.ui.theme.BeigeOnAccent.copy(alpha = 0.3f),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(8.dp)
@@ -351,7 +351,7 @@ private fun LoyaltyStatPill(
 ) {
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = Color.White.copy(alpha = 0.22f),
+        color = com.example.ui.theme.BeigeOnAccent.copy(alpha = 0.22f),
         modifier = modifier
     ) {
         Column(
@@ -361,13 +361,13 @@ private fun LoyaltyStatPill(
             Text(
                 text = value,
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                color = Color.White,
+                color = com.example.ui.theme.BeigeOnAccent,
                 maxLines = 1
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.9f),
+                color = com.example.ui.theme.BeigeOnAccent.copy(alpha = 0.9f),
                 maxLines = 1
             )
         }

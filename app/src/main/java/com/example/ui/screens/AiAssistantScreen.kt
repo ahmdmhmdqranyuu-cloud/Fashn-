@@ -128,7 +128,7 @@ fun AiAssistantScreen(
                         .clip(CircleShape)
                         .background(Brush.linearGradient(listOf(BrandOrangeDeep, BrandOrangeBright)))
                 ) {
-                    Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Rounded.AutoAwesome, null, tint = com.example.ui.theme.BeigeOnAccent, modifier = Modifier.size(20.dp))
                 }
                 Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -176,7 +176,7 @@ fun AiAssistantScreen(
                             Icon(
                                 imageVector = Icons.Rounded.AutoAwesome,
                                 contentDescription = null,
-                                tint = Color.White,
+                                tint = com.example.ui.theme.BeigeOnAccent,
                                 modifier = Modifier.size(38.dp)
                             )
                         }
@@ -314,7 +314,7 @@ fun AiAssistantScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.Send,
                                 contentDescription = "إرسال",
-                                tint = if (inputText.isNotBlank()) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = if (inputText.isNotBlank()) com.example.ui.theme.BeigeOnAccent else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -363,7 +363,7 @@ private fun ChatBubble(message: AiChatMessage) {
                     Text(
                         text = message.text,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (message.isUser) Color.White else MaterialTheme.colorScheme.onSurface
+                        color = if (message.isUser) com.example.ui.theme.BeigeOnAccent else MaterialTheme.colorScheme.onSurface
                     )
                 }
             }

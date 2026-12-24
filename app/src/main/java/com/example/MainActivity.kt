@@ -377,7 +377,8 @@ fun AlfashnStoreApp(
                                         else -> viewModel.openOffersList()
                                     }
                                 },
-                                onSendDailyOfferAlert = viewModel::sendDailyOfferAlertNow
+                                onSendDailyOfferAlert = viewModel::sendDailyOfferAlertNow,
+                                onAdminTriggerDoubleTap = viewModel::openAdminPasswordDialog
                             )
                         }
 
@@ -509,7 +510,7 @@ fun AlfashnStoreApp(
                                 onProductClick = viewModel::openProductDetail,
                                 onToggleFavorite = viewModel::toggleFavorite,
                                 onQuickAdd = { viewModel.addToCart(it) },
-                                onAdminShieldDoubleTap = viewModel::openAdminPasswordDialog,
+                                onAdminShieldDoubleTap = {},
                                 onOpenAiAssistant = viewModel::openAiAssistant,
                                 onLocationClick = { viewModel.selectTab(AppTab.ACCOUNT) }
                             )

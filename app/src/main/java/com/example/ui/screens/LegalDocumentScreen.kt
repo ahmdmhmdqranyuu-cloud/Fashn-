@@ -191,7 +191,7 @@ fun LegalDocumentScreen(
                             ) {
                                 Icon(Icons.Rounded.Share, null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("واتساب", maxLines = 1, color = Color.White)
+                                Text("واتساب", maxLines = 1, color = com.example.ui.theme.BeigeOnAccent)
                             }
                             OutlinedButton(
                                 onClick = {

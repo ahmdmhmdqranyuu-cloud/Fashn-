@@ -12,15 +12,15 @@ import androidx.compose.ui.unit.dp
 
 private val LightColorScheme = lightColorScheme(
     primary = BrandOrange,
-    onPrimary = Color.White,
+    onPrimary = BeigeOnAccent,
     primaryContainer = BrandOrangeSoft,
     onPrimaryContainer = BrandOrangeDeep,
     secondary = BrandOrangeBright,
-    onSecondary = Color.White,
+    onSecondary = BeigeOnAccent,
     secondaryContainer = WarmSurfaceVariant,
     onSecondaryContainer = TextPrimary,
     tertiary = SuccessGreen,
-    onTertiary = Color.White,
+    onTertiary = BeigeOnAccent,
     tertiaryContainer = SuccessGreenSoft,
     onTertiaryContainer = SuccessGreen,
     background = WarmBackground,
@@ -30,9 +30,9 @@ private val LightColorScheme = lightColorScheme(
     surfaceVariant = WarmSurfaceVariant,
     onSurfaceVariant = TextSecondary,
     outline = WarmOutline,
-    outlineVariant = WarmOutline.copy(alpha = 0.6f),
+    outlineVariant = WarmOutline.copy(alpha = 0.65f),
     error = BadgeRed,
-    onError = Color.White
+    onError = BeigeOnAccent
 )
 
 private val DarkColorScheme = darkColorScheme(

@@ -279,7 +279,7 @@ fun ProductReviewsSection(
                             .testTag("submit_review_button")
                     ) {
                         if (isSubmitting) {
-                            CircularProgressIndicator(Modifier.size(20.dp), Color.White, strokeWidth = 2.dp)
+                            CircularProgressIndicator(Modifier.size(20.dp), com.example.ui.theme.BeigeOnAccent, strokeWidth = 2.dp)
                         } else {
                             Text(
                                 text = if (myReview != null) "حفظ التعديل" else "نشر التقييم",

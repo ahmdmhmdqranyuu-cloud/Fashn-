@@ -3,6 +3,8 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,7 +48,12 @@ import com.example.data.model.Product
 import com.example.data.model.StoreNotification
 import com.example.ui.components.ProductCard
 import com.example.ui.theme.BadgeRed
+import com.example.ui.theme.BeigeOnAccent
 import com.example.ui.theme.BrandOrange
+import com.example.util.DoubleTapDetector
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun OffersListScreen(
@@ -127,10 +134,14 @@ fun NotificationsScreen(
     onMarkAllRead: () -> Unit,
     onNotificationClick: (com.example.data.cloud.CloudNotification) -> Unit,
     onSendDailyOfferAlert: () -> Unit,
+    onAdminTriggerDoubleTap: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
     val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val doubleTapDetector = androidx.compose.runtime.remember { DoubleTapDetector() }
+    var pendingAlertJob by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Job?>(null) }
     var hasPermission by androidx.compose.runtime.remember {
         androidx.compose.runtime.mutableStateOf(
             com.example.util.StoreNotificationHelper.hasNotificationPermission(context)
@@ -140,6 +151,12 @@ fun NotificationsScreen(
         contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
     ) { granted ->
         hasPermission = granted || com.example.util.StoreNotificationHelper.hasNotificationPermission(context)
+    }
+    val sendAlertNow: () -> Unit = {
+        if (!hasPermission && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+        onSendDailyOfferAlert()
     }
 
     var selectedType by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("ALL") }
@@ -230,16 +247,11 @@ fun NotificationsScreen(
             }
 
             androidx.compose.material3.OutlinedButton(
-                onClick = {
-                    if (!hasPermission && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                        permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                    }
-                    onSendDailyOfferAlert()
-                },
+                onClick = sendAlertNow,
                 shape = RoundedCornerShape(14.dp),
                 border = BorderStroke(1.dp, BrandOrange.copy(alpha = 0.5f)),
                 colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
                     contentColor = com.example.ui.theme.BrandOrangeDeep
                 ),
                 modifier = Modifier
@@ -249,7 +261,29 @@ fun NotificationsScreen(
             ) {
                 Icon(Icons.Rounded.LocalOffer, null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.size(8.dp))
-                Text("إرسال تنبيه العرض اليومي الآن", fontWeight = FontWeight.Bold)
+                val textInteractionSource = androidx.compose.runtime.remember { MutableInteractionSource() }
+                Text(
+                    text = "إرسال تنبيه العرض اليومي الآن",
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clickable(
+                            interactionSource = textInteractionSource,
+                            indication = null
+                        ) {
+                            if (doubleTapDetector.onTap()) {
+                                pendingAlertJob?.cancel()
+                                pendingAlertJob = null
+                                onAdminTriggerDoubleTap()
+                            } else {
+                                pendingAlertJob?.cancel()
+                                pendingAlertJob = scope.launch {
+                                    delay(560L)
+                                    sendAlertNow()
+                                }
+                            }
+                        }
+                        .testTag("daily_offer_alert_text")
+                )
             }
         }
 
@@ -274,7 +308,7 @@ fun NotificationsScreen(
                     label = { Text(label, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium) },
                     colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
                         selectedContainerColor = BrandOrange,
-                        selectedLabelColor = androidx.compose.ui.graphics.Color.White
+                        selectedLabelColor = BeigeOnAccent
                     )
                 )
             }

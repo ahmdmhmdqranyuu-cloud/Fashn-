@@ -472,7 +472,7 @@ fun DirectOrderScreen(
                     Text(
                         text = "تأكيد الطلب عبر واتساب",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                        color = Color.White
+                        color = com.example.ui.theme.BeigeOnAccent
                     )
                 }
             }

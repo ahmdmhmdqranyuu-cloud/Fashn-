@@ -110,7 +110,7 @@ fun AdminTransportTab(
                         label = { Text("الكل") },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = BrandOrange,
-                            selectedLabelColor = Color.White
+                            selectedLabelColor = com.example.ui.theme.BeigeOnAccent
                         )
                     )
                 }
@@ -121,7 +121,7 @@ fun AdminTransportTab(
                         label = { Text(sub.title) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = BrandOrange,
-                            selectedLabelColor = Color.White
+                            selectedLabelColor = com.example.ui.theme.BeigeOnAccent
                         )
                     )
                 }
@@ -347,7 +347,7 @@ private fun TransportServiceEditorSheet(
                             label = { Text(sub.title) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = BrandOrange,
-                                selectedLabelColor = Color.White
+                                selectedLabelColor = com.example.ui.theme.BeigeOnAccent
                             )
                         )
                     }
@@ -374,7 +374,7 @@ private fun TransportServiceEditorSheet(
                         label = { Text(type) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = BrandOrange,
-                            selectedLabelColor = Color.White
+                            selectedLabelColor = com.example.ui.theme.BeigeOnAccent
                         )
                     )
                 }

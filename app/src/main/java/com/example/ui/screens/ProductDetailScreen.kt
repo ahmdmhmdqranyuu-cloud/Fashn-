@@ -138,7 +138,7 @@ fun ProductDetailScreen(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = Color.White.copy(alpha = 0.92f),
+                        color = com.example.ui.theme.BeigeSurface.copy(alpha = 0.92f),
                         shadowElevation = 4.dp
                     ) {
                         IconButton(
@@ -157,7 +157,7 @@ fun ProductDetailScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Surface(
                             shape = CircleShape,
-                            color = Color.White.copy(alpha = 0.92f),
+                            color = com.example.ui.theme.BeigeSurface.copy(alpha = 0.92f),
                             shadowElevation = 4.dp
                         ) {
                             IconButton(
@@ -176,7 +176,7 @@ fun ProductDetailScreen(
 
                         Surface(
                             shape = CircleShape,
-                            color = Color.White.copy(alpha = 0.92f),
+                            color = com.example.ui.theme.BeigeSurface.copy(alpha = 0.92f),
                             shadowElevation = 4.dp
                         ) {
                             IconButton(
@@ -207,7 +207,7 @@ fun ProductDetailScreen(
                         Text(
                             text = "خصم $discount%",
                             style = MaterialTheme.typography.labelLarge,
-                            color = Color.White
+                            color = com.example.ui.theme.BeigeOnAccent
                         )
                     }
                 }
@@ -340,7 +340,7 @@ fun ProductDetailScreen(
                                     Text(
                                         text = variant,
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                        color = if (selected) com.example.ui.theme.BeigeOnAccent else MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                                     )
                                 }

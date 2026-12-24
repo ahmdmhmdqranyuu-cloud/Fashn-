@@ -535,4 +535,30 @@ class StoreFeaturesRobolectricTest {
         composeTestRule.onNodeWithTag("privacy_policy_screen").assertIsDisplayed()
         composeTestRule.onNodeWithText("سياسة الخصوصية").assertIsDisplayed()
     }
+
+    @Test
+    fun `double tap on daily offer alert text opens admin trigger`() {
+        var adminTriggerCount = 0
+        composeTestRule.setContent {
+            AlfashnStoreTheme(darkTheme = false) {
+                com.example.ui.screens.NotificationsScreen(
+                    cloudNotifications = emptyList(),
+                    fallbackNotifications = emptyList(),
+                    onBack = {},
+                    onMarkAllRead = {},
+                    onNotificationClick = {},
+                    onSendDailyOfferAlert = {},
+                    onAdminTriggerDoubleTap = { adminTriggerCount++ }
+                )
+            }
+        }
+        val textNode = composeTestRule.onNodeWithTag("daily_offer_alert_text", useUnmergedTree = true)
+        textNode.performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("Single tap must not open admin", 0, adminTriggerCount)
+
+        textNode.performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("Double tap on daily offer alert text must open admin once", 1, adminTriggerCount)
+    }
 }

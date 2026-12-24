@@ -346,7 +346,7 @@ fun SimpleAuthScreen(
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 16.sp
                             ),
-                            color = Color.White
+                            color = com.example.ui.theme.BeigeOnAccent
                         )
                     }
                 }
@@ -460,7 +460,7 @@ fun PolicyReconsentScreen(
                         .height(50.dp)
                         .testTag("reconsent_accept_button")
                 ) {
-                    Text("موافقة ومتابعة", fontWeight = FontWeight.Bold, color = Color.White)
+                    Text("موافقة ومتابعة", fontWeight = FontWeight.Bold, color = com.example.ui.theme.BeigeOnAccent)
                 }
                 Text(
                     text = "رفض وحذف الحساب المحلي",

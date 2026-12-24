@@ -108,7 +108,7 @@ fun AdminOrdersTab(
                     label = { Text("${opt.label} ($count)") },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = BrandOrange,
-                        selectedLabelColor = Color.White
+                        selectedLabelColor = com.example.ui.theme.BeigeOnAccent
                     )
                 )
             }

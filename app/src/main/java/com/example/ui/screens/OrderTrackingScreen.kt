@@ -204,7 +204,7 @@ fun OrderTrackingScreen(
                     },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = BrandOrange,
-                        selectedLabelColor = Color.White
+                        selectedLabelColor = com.example.ui.theme.BeigeOnAccent
                     ),
                     modifier = Modifier.testTag("tracking_filter_${filter.name.lowercase()}")
                 )
@@ -529,7 +529,7 @@ private fun OrderStageStepper(currentStage: Int) {
                     else -> MaterialTheme.colorScheme.surfaceVariant
                 }
                 val contentTint = when {
-                    isCompleted || isActive -> Color.White
+                    isCompleted || isActive -> com.example.ui.theme.BeigeOnAccent
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 }
 

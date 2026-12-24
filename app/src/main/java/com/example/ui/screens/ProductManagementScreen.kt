@@ -261,7 +261,7 @@ fun ProductManagementScreen(
                         }
                     },
                     containerColor = BrandOrange,
-                    contentColor = Color.White,
+                    contentColor = com.example.ui.theme.BeigeOnAccent,
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.testTag(fabTag)
                 ) {
@@ -362,7 +362,7 @@ fun ProductManagementScreen(
                         shape = RoundedCornerShape(14.dp),
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = BrandOrange,
-                            selectedLabelColor = Color.White,
+                            selectedLabelColor = com.example.ui.theme.BeigeOnAccent,
                             containerColor = MaterialTheme.colorScheme.surface
                         ),
                         border = FilterChipDefaults.filterChipBorder(
@@ -447,7 +447,7 @@ fun ProductManagementScreen(
                                 label = { Text("كل الأقسام") },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = BrandOrange,
-                                    selectedLabelColor = Color.White
+                                    selectedLabelColor = com.example.ui.theme.BeigeOnAccent
                                 )
                             )
                         }
@@ -458,7 +458,7 @@ fun ProductManagementScreen(
                                 label = { Text(cat.title) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = BrandOrange,
-                                    selectedLabelColor = Color.White
+                                    selectedLabelColor = com.example.ui.theme.BeigeOnAccent
                                 )
                             )
                         }
@@ -477,7 +477,7 @@ fun ProductManagementScreen(
                                 label = { Text("ترتيب: ${opt.labelAr}", style = MaterialTheme.typography.labelSmall) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = BrandOrangeDeep,
-                                    selectedLabelColor = Color.White
+                                    selectedLabelColor = com.example.ui.theme.BeigeOnAccent
                                 ),
                                 modifier = Modifier.testTag("admin_sort_${opt.name.lowercase()}")
                             )
@@ -983,7 +983,7 @@ private fun ProductEditorSheet(
                         label = { Text(cat.title) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = BrandOrange,
-                            selectedLabelColor = Color.White
+                            selectedLabelColor = com.example.ui.theme.BeigeOnAccent
                         )
                     )
                 }
@@ -1010,7 +1010,7 @@ private fun ProductEditorSheet(
             if (categoryId == CategoryId.PHARMACY) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFFFFF8E1),
+                    color = com.example.ui.theme.BeigeSurfaceVariant,
                     border = BorderStroke(1.dp, Color(0xFFFFB300).copy(alpha = 0.55f))
                 ) {
                     Row(
@@ -1122,7 +1122,7 @@ private fun ProductEditorSheet(
                         label = { Text(size) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = BrandOrange,
-                            selectedLabelColor = Color.White
+                            selectedLabelColor = com.example.ui.theme.BeigeOnAccent
                         )
                     )
                 }

@@ -49,6 +49,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.ActiveDiscountBanner
 import com.example.data.model.BannerColorPreset
+import com.example.ui.theme.BeigeBorder
+import com.example.ui.theme.BeigeLip
+import com.example.ui.theme.BeigeOnAccent
+import com.example.ui.theme.BeigeSurface
 import com.example.util.ImageStorageHelper
 import kotlinx.coroutines.delay
 
@@ -82,7 +86,7 @@ fun DiscountBannerCarousel(
         // 3D bottom bevel depth lip
         Surface(
             shape = RoundedCornerShape(24.dp),
-            color = Color(0xFFDFCEB8),
+            color = BeigeLip,
             modifier = Modifier
                 .matchParentSize()
                 .offset(y = 4.dp)
@@ -90,9 +94,9 @@ fun DiscountBannerCarousel(
 
         Surface(
             shape = RoundedCornerShape(24.dp),
-            color = Color.White,
+            color = BeigeSurface,
             shadowElevation = 14.dp,
-            border = androidx.compose.foundation.BorderStroke(4.dp, Color.White),
+            border = androidx.compose.foundation.BorderStroke(4.dp, BeigeBorder),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(148.dp)
@@ -134,7 +138,7 @@ fun DiscountBannerCarousel(
                             .width(width)
                             .clip(CircleShape)
                             .background(
-                                if (isSelected) Color.White else Color.White.copy(alpha = 0.5f)
+                                if (isSelected) BeigeOnAccent else BeigeOnAccent.copy(alpha = 0.5f)
                             )
                     )
                 }
@@ -181,7 +185,7 @@ private fun ActiveDiscountBannerCard(
                     .padding(end = 12.dp, bottom = 10.dp)
                     .size(96.dp)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(Color.White.copy(alpha = 0.26f))
+                    .background(BeigeOnAccent.copy(alpha = 0.26f))
                     .padding(3.dp)
                     .clip(RoundedCornerShape(13.dp))
             ) {
@@ -235,7 +239,7 @@ private fun ActiveDiscountBannerCard(
                     lineHeight = 23.sp,
                     fontWeight = FontWeight.ExtraBold
                 ),
-                color = Color(0xFFFFF8E7),
+                color = BeigeOnAccent,
                 maxLines = 1
             )
 
@@ -249,7 +253,7 @@ private fun ActiveDiscountBannerCard(
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 13.sp
                     ),
-                    color = Color.White,
+                    color = BeigeOnAccent,
                     maxLines = 1
                 )
                 Text(
@@ -259,7 +263,7 @@ private fun ActiveDiscountBannerCard(
                         lineHeight = 36.sp,
                         fontWeight = FontWeight.ExtraBold
                     ),
-                    color = Color.White
+                    color = BeigeOnAccent
                 )
             }
 
@@ -269,7 +273,7 @@ private fun ActiveDiscountBannerCard(
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold
                 ),
-                color = Color.White.copy(alpha = 0.96f),
+                color = BeigeOnAccent.copy(alpha = 0.96f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -278,7 +282,7 @@ private fun ActiveDiscountBannerCard(
 
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = Color(0xFFFFF8E7),
+                color = BeigeSurface,
                 shadowElevation = 3.dp
             ) {
                 Row(
