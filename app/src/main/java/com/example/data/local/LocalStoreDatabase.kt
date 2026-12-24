@@ -46,6 +46,52 @@ data class ProductOverrideEntity(
     val isCustom: Boolean = false,
     val rating: Double = 4.9,
     val reviewCount: Int = 1,
+    val updatedAt: Long = System.currentTimeMillis(),
+    val subcategoryId: String? = null,
+    val requiresPrescription: Boolean = false
+)
+
+@Entity(tableName = "subcategories")
+data class SubcategoryEntity(
+    @PrimaryKey val id: String,
+    val categoryId: String,
+    val title: String,
+    val sortOrder: Int = 0,
+    val isDeleted: Boolean = false,
+    val isCustom: Boolean = false,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "discount_banners")
+data class DiscountBannerEntity(
+    @PrimaryKey val id: String,
+    val categoryId: String,
+    val title: String,
+    val description: String,
+    val configuredDiscountPercent: Int,
+    val imagePath: String? = null,
+    val colorPreset: String = "orange",
+    val startDateMillis: Long,
+    val endDateMillis: Long,
+    val isEnabled: Boolean = true,
+    val showInMainBanner: Boolean = true,
+    val sortOrder: Int = 0,
+    val isDeleted: Boolean = false,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "transport_services")
+data class TransportServiceEntity(
+    @PrimaryKey val id: String,
+    val subcategoryId: String,
+    val providerName: String,
+    val vehicleType: String,
+    val route: String,
+    val phone: String,
+    val tripPrice: Double,
+    val scheduleNote: String = "",
+    val isAvailable: Boolean = true,
+    val isDeleted: Boolean = false,
     val updatedAt: Long = System.currentTimeMillis()
 )
 
@@ -259,6 +305,45 @@ interface LocalStoreDao {
 
     @Query("DELETE FROM local_reviews")
     suspend fun clearReviews()
+
+    // Subcategories
+    @Query("SELECT * FROM subcategories ORDER BY sortOrder ASC, updatedAt ASC")
+    fun observeSubcategoryOverrides(): Flow<List<SubcategoryEntity>>
+
+    @Query("SELECT * FROM subcategories WHERE id = :id LIMIT 1")
+    suspend fun getSubcategoryOverride(id: String): SubcategoryEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSubcategory(entity: SubcategoryEntity)
+
+    @Query("DELETE FROM subcategories WHERE id = :id")
+    suspend fun hardDeleteSubcategory(id: String)
+
+    // Discount Banners
+    @Query("SELECT * FROM discount_banners ORDER BY sortOrder ASC, updatedAt DESC")
+    fun observeDiscountBannerOverrides(): Flow<List<DiscountBannerEntity>>
+
+    @Query("SELECT * FROM discount_banners WHERE id = :id LIMIT 1")
+    suspend fun getDiscountBannerOverride(id: String): DiscountBannerEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDiscountBanner(entity: DiscountBannerEntity)
+
+    @Query("DELETE FROM discount_banners WHERE id = :id")
+    suspend fun hardDeleteDiscountBanner(id: String)
+
+    // Transport Services
+    @Query("SELECT * FROM transport_services ORDER BY updatedAt DESC")
+    fun observeTransportOverrides(): Flow<List<TransportServiceEntity>>
+
+    @Query("SELECT * FROM transport_services WHERE id = :id LIMIT 1")
+    suspend fun getTransportOverride(id: String): TransportServiceEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTransportService(entity: TransportServiceEntity)
+
+    @Query("DELETE FROM transport_services WHERE id = :id")
+    suspend fun hardDeleteTransportService(id: String)
 }
 
 @Database(
@@ -271,9 +356,12 @@ interface LocalStoreDao {
         LocalNotificationEntity::class,
         LocalLoyaltySummaryEntity::class,
         LocalLoyaltyTxEntity::class,
-        LocalReviewEntity::class
+        LocalReviewEntity::class,
+        SubcategoryEntity::class,
+        DiscountBannerEntity::class,
+        TransportServiceEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class LocalStoreDatabase : RoomDatabase() {
@@ -294,13 +382,70 @@ abstract class LocalStoreDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE product_overrides ADD COLUMN subcategoryId TEXT")
+                db.execSQL("ALTER TABLE product_overrides ADD COLUMN requiresPrescription INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS subcategories (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        categoryId TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        sortOrder INTEGER NOT NULL DEFAULT 0,
+                        isDeleted INTEGER NOT NULL DEFAULT 0,
+                        isCustom INTEGER NOT NULL DEFAULT 0,
+                        updatedAt INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS discount_banners (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        categoryId TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        description TEXT NOT NULL,
+                        configuredDiscountPercent INTEGER NOT NULL,
+                        imagePath TEXT,
+                        colorPreset TEXT NOT NULL DEFAULT 'orange',
+                        startDateMillis INTEGER NOT NULL,
+                        endDateMillis INTEGER NOT NULL,
+                        isEnabled INTEGER NOT NULL DEFAULT 1,
+                        showInMainBanner INTEGER NOT NULL DEFAULT 1,
+                        sortOrder INTEGER NOT NULL DEFAULT 0,
+                        isDeleted INTEGER NOT NULL DEFAULT 0,
+                        updatedAt INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS transport_services (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        subcategoryId TEXT NOT NULL,
+                        providerName TEXT NOT NULL,
+                        vehicleType TEXT NOT NULL,
+                        route TEXT NOT NULL,
+                        phone TEXT NOT NULL,
+                        tripPrice REAL NOT NULL,
+                        scheduleNote TEXT NOT NULL DEFAULT '',
+                        isAvailable INTEGER NOT NULL DEFAULT 1,
+                        isDeleted INTEGER NOT NULL DEFAULT 0,
+                        updatedAt INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): LocalStoreDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     LocalStoreDatabase::class.java,
                     "alfashn_local_v2.db"
-                ).addMigrations(MIGRATION_1_2)
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { INSTANCE = it }
             }

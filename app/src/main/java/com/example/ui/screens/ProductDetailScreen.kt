@@ -88,7 +88,8 @@ fun ProductDetailScreen(
     onOrderNowWhatsApp: (variant: String, color: String, qty: Int) -> Unit,
     onSubmitReview: (rating: Int, comment: String, onDone: () -> Unit) -> Unit,
     onDeleteReview: (reviewId: String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    subcategoryTitle: String? = null
 ) {
     BackHandler(onBack = onBack)
 
@@ -228,16 +229,34 @@ fun ProductDetailScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = category.gradientStart
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = category.title,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = category.accentTextColor,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = category.gradientStart
+                            ) {
+                                Text(
+                                    text = category.title,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = category.accentTextColor,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                            if (!subcategoryTitle.isNullOrBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant
+                                ) {
+                                    Text(
+                                        text = subcategoryTitle,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
                         }
 
                         Row(
@@ -430,38 +449,72 @@ fun ProductDetailScreen(
                     Text("الإجمالي للكمية ($quantity)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(formatEgp(product.price * quantity), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold), color = BrandOrangeDeep)
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Button(
-                        onClick = { onOrderNowWhatsApp(selectedVariant, selectedColor, quantity) },
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = com.example.ui.theme.WhatsAppGreen),
-                        modifier = Modifier
-                            .weight(1.15f)
-                            .height(50.dp)
-                            .testTag("detail_order_now_button")
-                    ) {
-                        Icon(Icons.Rounded.Share, null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("اطلب الآن", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.5.sp), maxLines = 1)
-                    }
-                    OutlinedButton(
-                        onClick = { onAddToCart(selectedVariant, selectedColor, quantity) },
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.3.dp, BrandOrange),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = BrandOrange),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(50.dp)
-                            .testTag("detail_add_to_cart_button")
-                    ) {
-                        Icon(Icons.Rounded.ShoppingCart, null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("أضف للسلة", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp), maxLines = 1)
-                    }
+                    if (product.requiresPrescription) {
+                        val ctx = androidx.compose.ui.platform.LocalContext.current
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color(0xFFFFF3E0),
+                            border = BorderStroke(1.dp, Color(0xFFFF9800))
+                        ) {
+                            Text(
+                                text = "هذا المنتج يتطلب وصفة طبية وترخيص صيدلية معتمد قبل الصرف.",
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                color = Color(0xFF9A3412),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(10.dp)
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                val msg = "استفسار صيدلية حول منتج يتطلب وصفة طبية: ${product.title} (${product.merchant})"
+                                com.example.util.openWhatsAppOrder(ctx, msg)
+                            },
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = com.example.ui.theme.WhatsAppGreen),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                                .testTag("detail_prescription_inquiry_button")
+                        ) {
+                            Icon(Icons.Rounded.Share, null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("التحقق مع الصيدلية عبر واتساب", style = MaterialTheme.typography.labelLarge)
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Button(
+                                onClick = { onOrderNowWhatsApp(selectedVariant, selectedColor, quantity) },
+                                shape = RoundedCornerShape(16.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = com.example.ui.theme.WhatsAppGreen),
+                                modifier = Modifier
+                                    .weight(1.15f)
+                                    .height(50.dp)
+                                    .testTag("detail_order_now_button")
+                            ) {
+                                Icon(Icons.Rounded.Share, null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("اطلب الآن", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.5.sp), maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = { onAddToCart(selectedVariant, selectedColor, quantity) },
+                                shape = RoundedCornerShape(16.dp),
+                                border = BorderStroke(1.3.dp, BrandOrange),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = BrandOrange),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(50.dp)
+                                    .testTag("detail_add_to_cart_button")
+                            ) {
+                                Icon(Icons.Rounded.ShoppingCart, null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("أضف للسلة", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp), maxLines = 1)
+                            }
+                        }
                 }
             }
         }

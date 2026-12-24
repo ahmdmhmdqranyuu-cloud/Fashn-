@@ -82,8 +82,10 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.CatalogData
 import com.example.data.model.CategoryId
+import com.example.data.model.DiscountBannerItem
 import com.example.data.model.Product
 import com.example.data.model.ProductArtType
+import com.example.data.model.TransportService
 import com.example.ui.StoreUiState
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.ProductArtwork
@@ -94,6 +96,13 @@ import com.example.ui.theme.BrandOrangeDeep
 import com.example.ui.theme.SuccessGreen
 import com.example.util.ImageStorageHelper
 import kotlinx.coroutines.launch
+
+private enum class AdminSectionTab(val label: String, val tag: String) {
+    PRODUCTS("المنتجات", "admin_tab_products"),
+    DISCOUNTS("الخصومات", "admin_tab_discounts"),
+    SUBCATEGORIES("الأقسام الفرعية", "admin_tab_subcategories"),
+    TRANSPORT("المواصلات", "admin_tab_transport")
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -117,19 +126,33 @@ fun ProductManagementScreen(
         featuredOffer: Boolean,
         bestSeller: Boolean,
         isVisible: Boolean,
+        subcategoryId: String?,
+        requiresPrescription: Boolean,
         onSaved: () -> Unit
     ) -> Unit,
     onToggleVisibility: (Product, Boolean) -> Unit,
     onDeleteProduct: (String) -> Unit,
+    onSaveDiscountBanner: (DiscountBannerItem) -> Unit = {},
+    onDeleteDiscountBanner: (String) -> Unit = {},
+    onReorderDiscountBanners: (DiscountBannerItem, DiscountBannerItem) -> Unit = { _, _ -> },
+    onSaveSubcategory: (id: String?, categoryId: CategoryId, title: String, sortOrder: Int) -> Unit = { _, _, _, _ -> },
+    onDeleteSubcategory: (String) -> Unit = {},
+    onSaveTransportService: (TransportService) -> Unit = {},
+    onDeleteTransportService: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
 
+    var selectedTab by remember { mutableStateOf(AdminSectionTab.PRODUCTS) }
     var showEditor by remember { mutableStateOf(false) }
     var editingProduct by remember { mutableStateOf<Product?>(null) }
     var pendingDeleteProduct by remember { mutableStateOf<Product?>(null) }
     var filterCategory by remember { mutableStateOf<CategoryId?>(null) }
     var filterQuery by remember { mutableStateOf("") }
+
+    var requestAddDiscount by remember { mutableStateOf(false) }
+    var requestAddSubcategory by remember { mutableStateOf(false) }
+    var requestAddTransport by remember { mutableStateOf(false) }
 
     val adminProducts = remember(uiState.managedProducts, filterCategory, filterQuery) {
         val q = filterQuery.trim()
@@ -138,6 +161,13 @@ fun ProductManagementScreen(
             val qOk = q.isEmpty() || p.title.contains(q, ignoreCase = true) || p.subtitle.contains(q, ignoreCase = true)
             catOk && qOk
         }
+    }
+
+    val (fabLabel, fabTag) = when (selectedTab) {
+        AdminSectionTab.PRODUCTS -> "إضافة منتج" to "add_product_fab"
+        AdminSectionTab.DISCOUNTS -> "إضافة خصم" to "add_discount_fab"
+        AdminSectionTab.SUBCATEGORIES -> "إضافة فرعي" to "add_subcat_fab"
+        AdminSectionTab.TRANSPORT -> "إضافة خدمة" to "add_transport_fab"
     }
 
     Scaffold(
@@ -149,21 +179,28 @@ fun ProductManagementScreen(
         floatingActionButton = {
             FloatingActionButton(
                 onClick = {
-                    editingProduct = null
-                    showEditor = true
+                    when (selectedTab) {
+                        AdminSectionTab.PRODUCTS -> {
+                            editingProduct = null
+                            showEditor = true
+                        }
+                        AdminSectionTab.DISCOUNTS -> requestAddDiscount = true
+                        AdminSectionTab.SUBCATEGORIES -> requestAddSubcategory = true
+                        AdminSectionTab.TRANSPORT -> requestAddTransport = true
+                    }
                 },
                 containerColor = BrandOrange,
                 contentColor = Color.White,
                 shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.testTag("add_product_fab")
+                modifier = Modifier.testTag(fabTag)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(horizontal = 16.dp)
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = "إضافة منتج جديد")
+                    Icon(Icons.Rounded.Add, contentDescription = fabLabel)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("إضافة منتج", fontWeight = FontWeight.Bold)
+                    Text(fabLabel, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -210,90 +247,160 @@ fun ProductManagementScreen(
                 }
             }
 
-            // Summary KPI Bar
-            val visibleCount = uiState.managedProducts.count { it.isVisible }
-            val hiddenCount = uiState.managedProducts.count { !it.isVisible }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                KpiPill("الكل", uiState.managedProducts.size.toString(), BrandOrangeDeep, Modifier.weight(1f))
-                KpiPill("ظاهر للعملاء", visibleCount.toString(), SuccessGreen, Modifier.weight(1f))
-                KpiPill("مخفي", hiddenCount.toString(), BadgeRed, Modifier.weight(1f))
-            }
-
-            OutlinedTextField(
-                value = filterQuery,
-                onValueChange = { filterQuery = it },
-                placeholder = { Text("ابحث باسم المنتج داخل الإدارة...") },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .testTag("admin_search_input")
-            )
-
+            // Admin Section Tabs Strip
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                item {
+                items(AdminSectionTab.entries, key = { it.name }) { tab ->
+                    val isSelected = selectedTab == tab
                     FilterChip(
-                        selected = filterCategory == null,
-                        onClick = { filterCategory = null },
-                        label = { Text("كل الأقسام") },
+                        selected = isSelected,
+                        onClick = { selectedTab = tab },
+                        label = {
+                            Text(
+                                text = tab.label,
+                                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold
+                            )
+                        },
+                        shape = RoundedCornerShape(14.dp),
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = BrandOrange,
-                            selectedLabelColor = Color.White
-                        )
-                    )
-                }
-                items(CatalogData.categories, key = { it.id.key }) { cat ->
-                    FilterChip(
-                        selected = filterCategory == cat.id,
-                        onClick = { filterCategory = if (filterCategory == cat.id) null else cat.id },
-                        label = { Text(cat.title) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = BrandOrange,
-                            selectedLabelColor = Color.White
-                        )
+                            selectedLabelColor = Color.White,
+                            containerColor = MaterialTheme.colorScheme.surface
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = isSelected,
+                            borderColor = if (isSelected) BrandOrange else MaterialTheme.colorScheme.outline
+                        ),
+                        modifier = Modifier.testTag(tab.tag)
                     )
                 }
             }
 
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 92.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (adminProducts.isEmpty()) {
-                    item(key = "empty_managed") {
-                        EmptyStateView(
-                            icon = Icons.Rounded.Inventory2,
-                            title = "لا توجد منتجات مطابقة",
-                            subtitle = "اضغط على زر \"إضافة منتج\" بالأسفل لإضافة منتج جديد وتحديث المتجر فوراً.",
-                            actionText = "إضافة منتج",
-                            onAction = {
-                                editingProduct = null
-                                showEditor = true
+            when (selectedTab) {
+                AdminSectionTab.PRODUCTS -> {
+                    val visibleCount = uiState.managedProducts.count { it.isVisible }
+                    val hiddenCount = uiState.managedProducts.count { !it.isVisible }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        KpiPill("الكل", uiState.managedProducts.size.toString(), BrandOrangeDeep, Modifier.weight(1f))
+                        KpiPill("ظاهر للعملاء", visibleCount.toString(), SuccessGreen, Modifier.weight(1f))
+                        KpiPill("مخفي", hiddenCount.toString(), BadgeRed, Modifier.weight(1f))
+                    }
+
+                    OutlinedTextField(
+                        value = filterQuery,
+                        onValueChange = { filterQuery = it },
+                        placeholder = { Text("ابحث باسم المنتج داخل الإدارة...") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .testTag("admin_search_input")
+                    )
+
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        item {
+                            FilterChip(
+                                selected = filterCategory == null,
+                                onClick = { filterCategory = null },
+                                label = { Text("كل الأقسام") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = BrandOrange,
+                                    selectedLabelColor = Color.White
+                                )
+                            )
+                        }
+                        items(CatalogData.categories.filter { !it.id.isServiceCategory }, key = { it.id.key }) { cat ->
+                            FilterChip(
+                                selected = filterCategory == cat.id,
+                                onClick = { filterCategory = if (filterCategory == cat.id) null else cat.id },
+                                label = { Text(cat.title) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = BrandOrange,
+                                    selectedLabelColor = Color.White
+                                )
+                            )
+                        }
+                    }
+
+                    LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 92.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (adminProducts.isEmpty()) {
+                            item(key = "empty_managed") {
+                                EmptyStateView(
+                                    icon = Icons.Rounded.Inventory2,
+                                    title = "لا توجد منتجات مطابقة",
+                                    subtitle = "اضغط على زر \"إضافة منتج\" بالأسفل لإضافة منتج جديد وتحديث المتجر فوراً.",
+                                    actionText = "إضافة منتج",
+                                    onAction = {
+                                        editingProduct = null
+                                        showEditor = true
+                                    }
+                                )
                             }
-                        )
+                        } else {
+                            items(adminProducts, key = { it.id }) { prod ->
+                                ManagedProductRow(
+                                    product = prod,
+                                    subcategoryTitle = uiState.subcategoryById(prod.subcategoryId)?.title,
+                                    onEdit = {
+                                        editingProduct = prod
+                                        showEditor = true
+                                    },
+                                    onToggleVisible = { visible -> onToggleVisibility(prod, visible) },
+                                    onDelete = { pendingDeleteProduct = prod }
+                                )
+                            }
+                        }
                     }
-                } else {
-                    items(adminProducts, key = { it.id }) { prod ->
-                        ManagedProductRow(
-                            product = prod,
-                            onEdit = {
-                                editingProduct = prod
-                                showEditor = true
-                            },
-                            onToggleVisible = { visible -> onToggleVisibility(prod, visible) },
-                            onDelete = { pendingDeleteProduct = prod }
-                        )
-                    }
+                }
+
+                AdminSectionTab.DISCOUNTS -> {
+                    AdminDiscountsTab(
+                        uiState = uiState,
+                        onSaveBanner = onSaveDiscountBanner,
+                        onDeleteBanner = onDeleteDiscountBanner,
+                        onReorderBanners = onReorderDiscountBanners,
+                        showEditorRequest = requestAddDiscount,
+                        onConsumeEditorRequest = { requestAddDiscount = false },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                AdminSectionTab.SUBCATEGORIES -> {
+                    AdminSubcategoriesTab(
+                        uiState = uiState,
+                        onSaveSubcategory = onSaveSubcategory,
+                        onDeleteSubcategory = onDeleteSubcategory,
+                        showEditorRequest = requestAddSubcategory,
+                        onConsumeEditorRequest = { requestAddSubcategory = false },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                AdminSectionTab.TRANSPORT -> {
+                    AdminTransportTab(
+                        uiState = uiState,
+                        onSaveService = onSaveTransportService,
+                        onDeleteService = onDeleteTransportService,
+                        showEditorRequest = requestAddTransport,
+                        onConsumeEditorRequest = { requestAddTransport = false },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
         }
@@ -302,9 +409,10 @@ fun ProductManagementScreen(
     if (showEditor) {
         ProductEditorSheet(
             initial = editingProduct,
+            uiState = uiState,
             isSubmitting = uiState.isSubmitting,
             onDismiss = { showEditor = false },
-            onSave = { cat, title, subtitle, desc, merchant, price, oldPrice, stock, art, imagePath, variants, colors, featured, best, isVisible ->
+            onSave = { cat, title, subtitle, desc, merchant, price, oldPrice, stock, art, imagePath, variants, colors, featured, best, isVisible, subcategoryId, requiresPrescription ->
                 onSaveProduct(
                     editingProduct?.id,
                     cat,
@@ -321,7 +429,9 @@ fun ProductManagementScreen(
                     colors,
                     featured,
                     best,
-                    isVisible
+                    isVisible,
+                    subcategoryId,
+                    requiresPrescription
                 ) {
                     showEditor = false
                 }
@@ -376,6 +486,7 @@ private fun KpiPill(label: String, value: String, valueColor: Color, modifier: M
 @Composable
 private fun ManagedProductRow(
     product: Product,
+    subcategoryTitle: String?,
     onEdit: () -> Unit,
     onToggleVisible: (Boolean) -> Unit,
     onDelete: () -> Unit
@@ -438,9 +549,16 @@ private fun ManagedProductRow(
                         }
                     }
                     Text(
-                        "${cat.title} • مخزون: ${product.stockQty}",
+                        buildString {
+                            append(cat.title)
+                            if (!subcategoryTitle.isNullOrBlank()) append(" / $subcategoryTitle")
+                            append(" • مخزون: ${product.stockQty}")
+                            if (product.requiresPrescription) append(" • بوصفة")
+                        },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         formatEgp(product.price),
@@ -497,6 +615,7 @@ private fun ManagedProductRow(
 @Composable
 private fun ProductEditorSheet(
     initial: Product?,
+    uiState: StoreUiState,
     isSubmitting: Boolean,
     onDismiss: () -> Unit,
     onSave: (
@@ -514,13 +633,22 @@ private fun ProductEditorSheet(
         colors: List<String>,
         featuredOffer: Boolean,
         bestSeller: Boolean,
-        isVisible: Boolean
+        isVisible: Boolean,
+        subcategoryId: String?,
+        requiresPrescription: Boolean
     ) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val productCategories = remember { CatalogData.categories.filter { !it.id.isServiceCategory } }
 
-    var categoryId by remember(initial) { mutableStateOf(initial?.categoryId ?: CategoryId.CLOTHES) }
+    var categoryId by remember(initial) {
+        mutableStateOf(
+            initial?.categoryId?.takeUnless { it.isServiceCategory } ?: CategoryId.CLOTHES
+        )
+    }
+    var subcategoryId by remember(initial) { mutableStateOf(initial?.subcategoryId) }
+    var requiresPrescription by remember(initial) { mutableStateOf(initial?.requiresPrescription ?: false) }
     var title by remember(initial) { mutableStateOf(initial?.title ?: "") }
     var subtitle by remember(initial) { mutableStateOf(initial?.subtitle ?: "") }
     var description by remember(initial) { mutableStateOf(initial?.description ?: "") }
@@ -540,6 +668,10 @@ private fun ProductEditorSheet(
     var isVisible by remember(initial) { mutableStateOf(initial?.isVisible ?: true) }
     var formError by remember { mutableStateOf<String?>(null) }
 
+    val availableSubcategories = remember(uiState.subcategories, categoryId) {
+        uiState.subcategoriesFor(categoryId)
+    }
+
     val defaultArtForCategory = initial?.artType ?: when (categoryId) {
         CategoryId.PHARMACY -> ProductArtType.PHARMACY_VITAMINS
         CategoryId.FOOD -> ProductArtType.FOOD_BURGER
@@ -549,6 +681,8 @@ private fun ProductEditorSheet(
         CategoryId.PERFUMES -> ProductArtType.PERFUME_AMBER
         CategoryId.DETERGENTS -> ProductArtType.DETERGENT_LIQUID
         CategoryId.COSMETICS -> ProductArtType.COSMETICS_SKINCARE
+        CategoryId.HERBS_SPICES -> ProductArtType.HERBS_SPICES_JAR
+        CategoryId.TRANSPORT -> ProductArtType.TRANSPORT_TAXI
     }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -628,16 +762,74 @@ private fun ProductEditorSheet(
 
             Text("القسم والتصنيف", style = MaterialTheme.typography.titleSmall)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(CatalogData.categories, key = { it.id.key }) { cat ->
+                items(productCategories, key = { it.id.key }) { cat ->
                     FilterChip(
                         selected = categoryId == cat.id,
-                        onClick = { categoryId = cat.id },
+                        onClick = {
+                            if (categoryId != cat.id) {
+                                categoryId = cat.id
+                                subcategoryId = null
+                                if (cat.id != CategoryId.PHARMACY) requiresPrescription = false
+                            }
+                        },
                         label = { Text(cat.title) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = BrandOrange,
                             selectedLabelColor = Color.White
                         )
                     )
+                }
+            }
+
+            if (availableSubcategories.isNotEmpty()) {
+                Text("القسم الفرعي", style = MaterialTheme.typography.titleSmall)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(availableSubcategories, key = { it.id }) { sub ->
+                        val selected = subcategoryId == sub.id
+                        FilterChip(
+                            selected = selected,
+                            onClick = { subcategoryId = if (selected) null else sub.id },
+                            label = { Text(sub.title) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = BrandOrange.copy(alpha = 0.2f),
+                                selectedLabelColor = BrandOrangeDeep
+                            )
+                        )
+                    }
+                }
+            }
+
+            if (categoryId == CategoryId.PHARMACY) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFFFFF8E1),
+                    border = BorderStroke(1.dp, Color(0xFFFFB300).copy(alpha = 0.55f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "يتطلب وصفة طبية وترخيص صيدلية",
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                "عند تفعيله يُمنع الشراء المباشر ويحوَّل العميل للاستفسار من الصيدلية.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF6B4800)
+                            )
+                        }
+                        Switch(
+                            checked = requiresPrescription,
+                            onCheckedChange = { requiresPrescription = it },
+                            colors = SwitchDefaults.colors(checkedTrackColor = Color(0xFFFF9800)),
+                            modifier = Modifier.testTag("editor_prescription_switch")
+                        )
+                    }
                 }
             }
 
@@ -818,7 +1010,9 @@ private fun ProductEditorSheet(
                         selectedColors.toList(),
                         featuredOffer,
                         bestSeller,
-                        isVisible
+                        isVisible,
+                        subcategoryId,
+                        requiresPrescription
                     )
                 },
                 enabled = !isSubmitting,

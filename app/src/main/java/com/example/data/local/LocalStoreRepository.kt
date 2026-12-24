@@ -1,6 +1,7 @@
 package com.example.data.local
 
 import com.example.data.CatalogData
+import com.example.data.Phase1SeedData
 import com.example.data.cloud.CloudCartItem
 import com.example.data.cloud.CloudLoyaltySummary
 import com.example.data.cloud.CloudLoyaltyTransaction
@@ -8,8 +9,11 @@ import com.example.data.cloud.CloudNotification
 import com.example.data.cloud.CloudOrder
 import com.example.data.cloud.CloudProductReview
 import com.example.data.model.CategoryId
+import com.example.data.model.DiscountBannerItem
 import com.example.data.model.Product
 import com.example.data.model.ProductArtType
+import com.example.data.model.StoreSubcategory
+import com.example.data.model.TransportService
 import com.google.firebase.Timestamp
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -81,7 +85,9 @@ class LocalStoreRepository(private val dao: LocalStoreDao) {
         colors: List<String>,
         featuredOffer: Boolean,
         bestSeller: Boolean,
-        isVisible: Boolean
+        isVisible: Boolean,
+        subcategoryId: String? = null,
+        requiresPrescription: Boolean = false
     ): String {
         val cleanId = productId?.takeIf { it.isNotBlank() } ?: "custom_${UUID.randomUUID().toString().take(8)}"
         val existingOverride = dao.getProductOverride(cleanId)
@@ -107,7 +113,9 @@ class LocalStoreRepository(private val dao: LocalStoreDao) {
             isCustom = existingOverride?.isCustom ?: !isBundled,
             rating = existingOverride?.rating ?: CatalogData.productById(cleanId)?.rating ?: 4.9,
             reviewCount = existingOverride?.reviewCount ?: CatalogData.productById(cleanId)?.reviewCount ?: 1,
-            updatedAt = System.currentTimeMillis()
+            updatedAt = System.currentTimeMillis(),
+            subcategoryId = subcategoryId ?: existingOverride?.subcategoryId ?: Phase1SeedData.defaultSubcategoryByProductId[cleanId],
+            requiresPrescription = requiresPrescription
         )
         dao.upsertProductOverride(entity)
         return cleanId
@@ -391,6 +399,167 @@ class LocalStoreRepository(private val dao: LocalStoreDao) {
         dao.deleteReview(reviewId)
     }
 
+    // Subcategories (Dynamic CRUD merged with default seed)
+    fun observeSubcategories(): Flow<List<StoreSubcategory>> =
+        dao.observeSubcategoryOverrides().map { overrides ->
+            mergeSubcategories(Phase1SeedData.defaultSubcategories, overrides)
+        }
+
+    suspend fun upsertSubcategory(
+        id: String?,
+        categoryId: CategoryId,
+        title: String,
+        sortOrder: Int
+    ): String {
+        val cleanId = id?.takeIf { it.isNotBlank() } ?: "sub_${UUID.randomUUID().toString().take(8)}"
+        val isBundled = Phase1SeedData.defaultSubcategories.any { it.id == cleanId }
+        dao.upsertSubcategory(
+            SubcategoryEntity(
+                id = cleanId,
+                categoryId = categoryId.name,
+                title = title.trim(),
+                sortOrder = sortOrder,
+                isDeleted = false,
+                isCustom = !isBundled,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+        return cleanId
+    }
+
+    suspend fun deleteSubcategory(id: String) {
+        val base = Phase1SeedData.defaultSubcategories.firstOrNull { it.id == id }
+        if (base != null) {
+            dao.upsertSubcategory(
+                SubcategoryEntity(
+                    id = base.id,
+                    categoryId = base.categoryId.name,
+                    title = base.title,
+                    sortOrder = base.sortOrder,
+                    isDeleted = true,
+                    isCustom = false,
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+        } else {
+            dao.hardDeleteSubcategory(id)
+        }
+    }
+
+    // Discount Banners (Dynamic CRUD merged with default seed)
+    private val initialBannerSeed: List<DiscountBannerItem> by lazy {
+        Phase1SeedData.defaultDiscountBanners()
+    }
+
+    fun observeDiscountBanners(): Flow<List<DiscountBannerItem>> =
+        dao.observeDiscountBannerOverrides().map { overrides ->
+            mergeDiscountBanners(initialBannerSeed, overrides)
+        }
+
+    suspend fun upsertDiscountBanner(banner: DiscountBannerItem): String {
+        val cleanId = banner.id.takeIf { it.isNotBlank() } ?: "bn_${UUID.randomUUID().toString().take(8)}"
+        val existing = dao.getDiscountBannerOverride(cleanId)
+        dao.upsertDiscountBanner(
+            DiscountBannerEntity(
+                id = cleanId,
+                categoryId = banner.categoryId.name,
+                title = banner.title.trim(),
+                description = banner.description.trim(),
+                configuredDiscountPercent = banner.configuredDiscountPercent.coerceIn(0, 95),
+                imagePath = banner.imagePath ?: existing?.imagePath,
+                colorPreset = banner.colorPreset,
+                startDateMillis = banner.startDateMillis,
+                endDateMillis = banner.endDateMillis,
+                isEnabled = banner.isEnabled,
+                showInMainBanner = banner.showInMainBanner,
+                sortOrder = banner.sortOrder,
+                isDeleted = false,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+        return cleanId
+    }
+
+    suspend fun deleteDiscountBanner(id: String) {
+        val base = initialBannerSeed.firstOrNull { it.id == id }
+        if (base != null) {
+            dao.upsertDiscountBanner(
+                DiscountBannerEntity(
+                    id = base.id,
+                    categoryId = base.categoryId.name,
+                    title = base.title,
+                    description = base.description,
+                    configuredDiscountPercent = base.configuredDiscountPercent,
+                    imagePath = base.imagePath,
+                    colorPreset = base.colorPreset,
+                    startDateMillis = base.startDateMillis,
+                    endDateMillis = base.endDateMillis,
+                    isEnabled = false,
+                    showInMainBanner = false,
+                    sortOrder = base.sortOrder,
+                    isDeleted = true,
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+        } else {
+            dao.hardDeleteDiscountBanner(id)
+        }
+    }
+
+    suspend fun swapDiscountBannerOrders(first: DiscountBannerItem, second: DiscountBannerItem) {
+        upsertDiscountBanner(first.copy(sortOrder = second.sortOrder))
+        upsertDiscountBanner(second.copy(sortOrder = first.sortOrder))
+    }
+
+    // Transport Services (Dedicated service records — NOT traditional products)
+    fun observeTransportServices(): Flow<List<TransportService>> =
+        dao.observeTransportOverrides().map { overrides ->
+            mergeTransportServices(Phase1SeedData.defaultTransportServices, overrides)
+        }
+
+    suspend fun upsertTransportService(service: TransportService): String {
+        val cleanId = service.id.takeIf { it.isNotBlank() } ?: "tr_${UUID.randomUUID().toString().take(8)}"
+        dao.upsertTransportService(
+            TransportServiceEntity(
+                id = cleanId,
+                subcategoryId = service.subcategoryId,
+                providerName = service.providerName.trim(),
+                vehicleType = service.vehicleType.trim(),
+                route = service.route.trim(),
+                phone = service.phone.trim(),
+                tripPrice = service.tripPrice.coerceAtLeast(0.0),
+                scheduleNote = service.scheduleNote.trim(),
+                isAvailable = service.isAvailable,
+                isDeleted = false,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+        return cleanId
+    }
+
+    suspend fun deleteTransportService(id: String) {
+        val base = Phase1SeedData.defaultTransportServices.firstOrNull { it.id == id }
+        if (base != null) {
+            dao.upsertTransportService(
+                TransportServiceEntity(
+                    id = base.id,
+                    subcategoryId = base.subcategoryId,
+                    providerName = base.providerName,
+                    vehicleType = base.vehicleType,
+                    route = base.route,
+                    phone = base.phone,
+                    tripPrice = base.tripPrice,
+                    scheduleNote = base.scheduleNote,
+                    isAvailable = false,
+                    isDeleted = true,
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+        } else {
+            dao.hardDeleteTransportService(id)
+        }
+    }
+
     companion object {
         const val LOCAL_USER_ID = "local_customer"
         private const val CSV_SEP = "||"
@@ -438,9 +607,103 @@ class LocalStoreRepository(private val dao: LocalStoreDao) {
                 managedInCloud = false,
                 imagePath = imagePath,
                 isVisible = isVisible,
-                isCustom = isCustom
+                isCustom = isCustom,
+                subcategoryId = subcategoryId ?: Phase1SeedData.defaultSubcategoryByProductId[id],
+                requiresPrescription = requiresPrescription
             )
         }
+
+        private fun mergeSubcategories(
+            base: List<StoreSubcategory>,
+            overrides: List<SubcategoryEntity>
+        ): List<StoreSubcategory> {
+            val map = overrides.associateBy { it.id }
+            val mergedBase = base.mapNotNull { item ->
+                val ov = map[item.id]
+                when {
+                    ov == null -> item
+                    ov.isDeleted -> null
+                    else -> ov.toDomain()
+                }
+            }
+            val custom = overrides
+                .filter { !it.isDeleted && base.none { b -> b.id == it.id } }
+                .map { it.toDomain() }
+            return (mergedBase + custom).sortedWith(compareBy({ it.categoryId.ordinal }, { it.sortOrder }, { it.title }))
+        }
+
+        private fun SubcategoryEntity.toDomain(): StoreSubcategory = StoreSubcategory(
+            id = id,
+            categoryId = CategoryId.entries.firstOrNull { it.name == categoryId } ?: CategoryId.CLOTHES,
+            title = title,
+            sortOrder = sortOrder,
+            isCustom = isCustom
+        )
+
+        private fun mergeDiscountBanners(
+            base: List<DiscountBannerItem>,
+            overrides: List<DiscountBannerEntity>
+        ): List<DiscountBannerItem> {
+            val map = overrides.associateBy { it.id }
+            val mergedBase = base.mapNotNull { item ->
+                val ov = map[item.id]
+                when {
+                    ov == null -> item
+                    ov.isDeleted -> null
+                    else -> ov.toDomain()
+                }
+            }
+            val custom = overrides
+                .filter { !it.isDeleted && base.none { b -> b.id == it.id } }
+                .map { it.toDomain() }
+            return (mergedBase + custom).sortedBy { it.sortOrder }
+        }
+
+        private fun DiscountBannerEntity.toDomain(): DiscountBannerItem = DiscountBannerItem(
+            id = id,
+            categoryId = CategoryId.entries.firstOrNull { it.name == categoryId } ?: CategoryId.CLOTHES,
+            title = title,
+            description = description,
+            configuredDiscountPercent = configuredDiscountPercent,
+            imagePath = imagePath,
+            colorPreset = colorPreset,
+            startDateMillis = startDateMillis,
+            endDateMillis = endDateMillis,
+            isEnabled = isEnabled,
+            showInMainBanner = showInMainBanner,
+            sortOrder = sortOrder
+        )
+
+        private fun mergeTransportServices(
+            base: List<TransportService>,
+            overrides: List<TransportServiceEntity>
+        ): List<TransportService> {
+            val map = overrides.associateBy { it.id }
+            val mergedBase = base.mapNotNull { item ->
+                val ov = map[item.id]
+                when {
+                    ov == null -> item
+                    ov.isDeleted -> null
+                    else -> ov.toDomain()
+                }
+            }
+            val custom = overrides
+                .filter { !it.isDeleted && base.none { b -> b.id == it.id } }
+                .map { it.toDomain() }
+            return custom + mergedBase
+        }
+
+        private fun TransportServiceEntity.toDomain(): TransportService = TransportService(
+            id = id,
+            subcategoryId = subcategoryId,
+            providerName = providerName,
+            vehicleType = vehicleType,
+            route = route,
+            phone = phone,
+            tripPrice = tripPrice,
+            scheduleNote = scheduleNote,
+            isAvailable = isAvailable
+        )
 
         private fun Product.toOverrideEntity(isVisible: Boolean, isDeleted: Boolean): ProductOverrideEntity =
             ProductOverrideEntity(
@@ -464,7 +727,9 @@ class LocalStoreRepository(private val dao: LocalStoreDao) {
                 isCustom = isCustom,
                 rating = rating,
                 reviewCount = reviewCount,
-                updatedAt = System.currentTimeMillis()
+                updatedAt = System.currentTimeMillis(),
+                subcategoryId = subcategoryId,
+                requiresPrescription = requiresPrescription
             )
 
         private fun LocalOrderEntity.toCloudOrder(): CloudOrder = CloudOrder(

@@ -298,7 +298,8 @@ fun AlfashnStoreApp(
                                             onDone = onDone
                                         )
                                     },
-                                    onDeleteReview = viewModel::deleteProductReview
+                                    onDeleteReview = viewModel::deleteProductReview,
+                                    subcategoryTitle = uiState.subcategoryById(product.subcategoryId)?.title
                                 )
                             } else {
                                 viewModel.popOverlay()
@@ -427,7 +428,14 @@ fun AlfashnStoreApp(
                                 onBack = viewModel::popOverlay,
                                 onSaveProduct = viewModel::saveProduct,
                                 onToggleVisibility = viewModel::toggleProductVisibility,
-                                onDeleteProduct = viewModel::deleteProduct
+                                onDeleteProduct = viewModel::deleteProduct,
+                                onSaveDiscountBanner = viewModel::saveDiscountBanner,
+                                onDeleteDiscountBanner = viewModel::deleteDiscountBanner,
+                                onReorderDiscountBanners = viewModel::reorderDiscountBanners,
+                                onSaveSubcategory = viewModel::saveSubcategory,
+                                onDeleteSubcategory = viewModel::deleteSubcategory,
+                                onSaveTransportService = viewModel::saveTransportService,
+                                onDeleteTransportService = viewModel::deleteTransportService
                             )
                         }
 
@@ -480,12 +488,8 @@ fun AlfashnStoreApp(
                                 onFilterClick = { viewModel.toggleFilterSheet(true) },
                                 onCartClick = { viewModel.selectTab(AppTab.CART) },
                                 onNotificationsClick = viewModel::openNotifications,
-                                onBannerClick = { banner ->
-                                    if (banner.targetCategory != null) {
-                                        viewModel.openCategory(banner.targetCategory)
-                                    } else {
-                                        viewModel.openOffersList()
-                                    }
+                                onDiscountBannerClick = { active ->
+                                    viewModel.openCategory(active.category.id)
                                 },
                                 onCategoryClick = viewModel::openCategory,
                                 onOffersClick = viewModel::openOffersList,
@@ -503,6 +507,7 @@ fun AlfashnStoreApp(
                                 onSearchChange = viewModel::updateSearchQuery,
                                 onFilterClick = { viewModel.toggleFilterSheet(true) },
                                 onSelectCategory = { viewModel.openCategory(it) },
+                                onSelectSubcategory = viewModel::selectSubcategoryFilter,
                                 onToggleOffersOnly = viewModel::setOffersOnlyFilter,
                                 onProductClick = viewModel::openProductDetail,
                                 onToggleFavorite = viewModel::toggleFavorite,

@@ -12,13 +12,18 @@ import com.example.data.cloud.CloudProductReview
 import com.example.data.cloud.LoyaltyRules
 import com.example.data.local.LocalStoreRepository
 import com.example.data.local.LocalUserProfileEntity
+import com.example.data.model.ActiveDiscountBanner
 import com.example.data.model.AppTab
 import com.example.data.model.CategoryId
+import com.example.data.model.DiscountBannerItem
 import com.example.data.model.OverlayScreen
 import com.example.data.model.Product
 import com.example.data.model.ProductArtType
 import com.example.data.model.SortOption
 import com.example.data.model.StoreNotification
+import com.example.data.model.StoreSubcategory
+import com.example.data.model.TransportService
+import com.example.data.model.computeActiveDiscountBanners
 import com.example.util.AdminAuthHelper
 import com.example.util.StoreNotificationHelper
 import com.example.util.buildOrderWhatsAppMessage
@@ -53,6 +58,12 @@ private data class EngagementSnapshot(
     val profile: LocalUserProfileEntity?
 )
 
+private data class Phase1Snapshot(
+    val subcategories: List<StoreSubcategory>,
+    val discountBanners: List<DiscountBannerItem>,
+    val transportServices: List<TransportService>
+)
+
 data class CartEntry(
     val cloudItem: CloudCartItem,
     val product: Product
@@ -67,6 +78,7 @@ data class StoreUiState(
     val overlayStack: List<OverlayScreen> = emptyList(),
     val searchQuery: String = "",
     val selectedCategory: CategoryId? = null,
+    val selectedSubcategoryId: String? = null,
     val selectedSizes: Set<String> = emptySet(),
     val selectedColors: Set<String> = emptySet(),
     val minPrice: Float = 0f,
@@ -99,7 +111,11 @@ data class StoreUiState(
     val loyaltySummary: CloudLoyaltySummary = CloudLoyaltySummary(),
     val loyaltyTransactions: List<CloudLoyaltyTransaction> = emptyList(),
     val notifications: List<StoreNotification> = CatalogData.initialNotifications,
-    val isSubmitting: Boolean = false
+    val isSubmitting: Boolean = false,
+    val subcategories: List<StoreSubcategory> = emptyList(),
+    val discountBanners: List<DiscountBannerItem> = emptyList(),
+    val activeDiscountBanners: List<ActiveDiscountBanner> = emptyList(),
+    val transportServices: List<TransportService> = emptyList()
 ) {
     val currentOverlay: OverlayScreen? get() = overlayStack.lastOrNull()
     val cartItemCount: Int get() = cartEntries.sumOf { it.quantity }
@@ -130,6 +146,7 @@ data class StoreUiState(
 
     val activeFilterCount: Int
         get() = (if (selectedCategory != null) 1 else 0) +
+            (if (selectedSubcategoryId != null) 1 else 0) +
             (if (offersOnlyFilter) 1 else 0) +
             selectedSizes.size +
             selectedColors.size +
@@ -141,6 +158,7 @@ data class StoreUiState(
             source = allProducts,
             query = searchQuery,
             category = selectedCategory,
+            subcategoryId = selectedSubcategoryId,
             sizes = selectedSizes,
             colors = selectedColors,
             minPrice = minPrice,
@@ -148,6 +166,19 @@ data class StoreUiState(
             offersOnly = offersOnlyFilter,
             sort = sortOption
         )
+
+    fun subcategoriesFor(categoryId: CategoryId): List<StoreSubcategory> =
+        subcategories.filter { it.categoryId == categoryId }.sortedBy { it.sortOrder }
+
+    fun subcategoryById(id: String?): StoreSubcategory? =
+        id?.let { target -> subcategories.firstOrNull { it.id == target } }
+
+    fun maxActualDiscountFor(categoryId: CategoryId): Int =
+        allProducts
+            .filter { it.categoryId == categoryId }
+            .mapNotNull { it.discountPercent }
+            .filter { it > 0 }
+            .maxOrNull() ?: 0
 
     val favoriteProducts: List<Product>
         get() = allProducts.filter { it.id in favoriteIds }
@@ -163,6 +194,7 @@ private fun filterProducts(
     source: List<Product>,
     query: String,
     category: CategoryId?,
+    subcategoryId: String?,
     sizes: Set<String>,
     colors: Set<String>,
     minPrice: Float,
@@ -173,6 +205,7 @@ private fun filterProducts(
     val q = query.trim()
     val base = source.filter { product ->
         val matchesCategory = category == null || product.categoryId == category
+        val matchesSubcategory = subcategoryId == null || product.subcategoryId == subcategoryId
         val matchesOffers = !offersOnly || product.discountPercent != null
         val matchesPrice = product.price >= minPrice && product.price <= maxPrice
         val matchesSize = sizes.isEmpty() || product.variants.any { it in sizes }
@@ -184,7 +217,7 @@ private fun filterProducts(
             product.colors.any { it.contains(q, ignoreCase = true) } ||
             product.variants.any { it.contains(q, ignoreCase = true) } ||
             CatalogData.categoryById(product.categoryId).title.contains(q, ignoreCase = true)
-        matchesCategory && matchesOffers && matchesPrice && matchesSize && matchesColor && matchesQuery
+        matchesCategory && matchesSubcategory && matchesOffers && matchesPrice && matchesSize && matchesColor && matchesQuery
     }
     return when (sort) {
         SortOption.DEFAULT -> base
@@ -200,6 +233,7 @@ private data class LocalUiState(
     val overlayStack: List<OverlayScreen> = emptyList(),
     val searchQuery: String = "",
     val selectedCategory: CategoryId? = null,
+    val selectedSubcategoryId: String? = null,
     val selectedSizes: Set<String> = emptySet(),
     val selectedColors: Set<String> = emptySet(),
     val minPrice: Float = 0f,
@@ -254,11 +288,20 @@ class StoreViewModel(
         EngagementSnapshot(notifs, loyalty, txs, profile)
     }
 
+    private val phase1Flow = combine(
+        repository.observeSubcategories(),
+        repository.observeDiscountBanners(),
+        repository.observeTransportServices()
+    ) { subcategories, banners, transport ->
+        Phase1Snapshot(subcategories, banners, transport)
+    }
+
     val uiState: StateFlow<StoreUiState> = combine(
         localState,
         storeDataFlow,
-        engagementFlow
-    ) { local, snap, eng ->
+        engagementFlow,
+        phase1Flow
+    ) { local, snap, eng, p1 ->
         val reviewsByProduct = snap.reviews.groupBy { it.productId }
         val applyLiveRating: (Product) -> Product = { product ->
             val productReviews = reviewsByProduct[product.id]
@@ -283,11 +326,18 @@ class StoreViewModel(
         val effectiveAddress = local.deliveryAddressOverride ?: profile?.address.orEmpty()
             .ifBlank { "الفشن - شارع الجيش، بجوار ميدان المحطة" }
 
+        val activeBanners = computeActiveDiscountBanners(
+            banners = p1.discountBanners,
+            categories = CatalogData.categories,
+            visibleProducts = visibleOnly
+        )
+
         StoreUiState(
             selectedTab = local.selectedTab,
             overlayStack = local.overlayStack,
             searchQuery = local.searchQuery,
             selectedCategory = local.selectedCategory,
+            selectedSubcategoryId = local.selectedSubcategoryId,
             selectedSizes = local.selectedSizes,
             selectedColors = local.selectedColors,
             minPrice = local.minPrice,
@@ -320,7 +370,11 @@ class StoreViewModel(
             loyaltySummary = eng.loyaltySummary,
             loyaltyTransactions = eng.loyaltyTransactions,
             notifications = local.notifications,
-            isSubmitting = local.isSubmitting
+            isSubmitting = local.isSubmitting,
+            subcategories = p1.subcategories,
+            discountBanners = p1.discountBanners,
+            activeDiscountBanners = activeBanners,
+            transportServices = p1.transportServices
         )
     }.stateIn(
         scope = viewModelScope,
@@ -430,13 +484,21 @@ class StoreViewModel(
         localState.value = localState.value.copy(
             selectedTab = AppTab.CATEGORIES,
             selectedCategory = categoryId,
+            selectedSubcategoryId = null,
             offersOnlyFilter = false,
             overlayStack = emptyList()
         )
     }
 
     fun selectCategoryFilter(categoryId: CategoryId?) {
-        localState.value = localState.value.copy(selectedCategory = categoryId)
+        localState.value = localState.value.copy(
+            selectedCategory = categoryId,
+            selectedSubcategoryId = null
+        )
+    }
+
+    fun selectSubcategoryFilter(subcategoryId: String?) {
+        localState.value = localState.value.copy(selectedSubcategoryId = subcategoryId)
     }
 
     fun openProductDetail(productId: String) {
@@ -605,6 +667,7 @@ class StoreViewModel(
     fun resetAllFilters() {
         localState.value = localState.value.copy(
             selectedCategory = null,
+            selectedSubcategoryId = null,
             selectedSizes = emptySet(),
             selectedColors = emptySet(),
             minPrice = 0f,
@@ -901,6 +964,8 @@ class StoreViewModel(
         featuredOffer: Boolean,
         bestSeller: Boolean,
         isVisible: Boolean,
+        subcategoryId: String? = null,
+        requiresPrescription: Boolean = false,
         onSaved: () -> Unit
     ) {
         viewModelScope.launch {
@@ -921,7 +986,9 @@ class StoreViewModel(
                 colors = colors,
                 featuredOffer = featuredOffer,
                 bestSeller = bestSeller,
-                isVisible = isVisible
+                isVisible = isVisible,
+                subcategoryId = subcategoryId,
+                requiresPrescription = requiresPrescription
             )
             localState.value = localState.value.copy(isSubmitting = false)
             _toastMessage.tryEmit(if (productId == null) "تم إضافة المنتج وتحديث المتجر فوراً" else "تم حفظ تعديلات المنتج بنجاح")
@@ -940,6 +1007,69 @@ class StoreViewModel(
         viewModelScope.launch {
             repository.deleteProduct(productId)
             _toastMessage.tryEmit("تم حذف المنتج نهائياً من المتجر")
+        }
+    }
+
+    // Admin Subcategories CRUD
+    fun saveSubcategory(
+        id: String?,
+        categoryId: CategoryId,
+        title: String,
+        sortOrder: Int,
+        onSaved: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            repository.upsertSubcategory(id, categoryId, title, sortOrder)
+            _toastMessage.tryEmit(if (id == null) "تمت إضافة القسم الفرعي بنجاح" else "تم تحديث القسم الفرعي")
+            onSaved()
+        }
+    }
+
+    fun deleteSubcategory(id: String) {
+        viewModelScope.launch {
+            repository.deleteSubcategory(id)
+            if (localState.value.selectedSubcategoryId == id) {
+                localState.value = localState.value.copy(selectedSubcategoryId = null)
+            }
+            _toastMessage.tryEmit("تم حذف القسم الفرعي")
+        }
+    }
+
+    // Admin Discount Banners CRUD
+    fun saveDiscountBanner(banner: DiscountBannerItem, onSaved: () -> Unit = {}) {
+        viewModelScope.launch {
+            repository.upsertDiscountBanner(banner)
+            _toastMessage.tryEmit("تم حفظ بطاقة الخصم وتحديث البنر الرئيسي")
+            onSaved()
+        }
+    }
+
+    fun deleteDiscountBanner(id: String) {
+        viewModelScope.launch {
+            repository.deleteDiscountBanner(id)
+            _toastMessage.tryEmit("تم حذف بطاقة الخصم")
+        }
+    }
+
+    fun reorderDiscountBanners(first: DiscountBannerItem, second: DiscountBannerItem) {
+        viewModelScope.launch {
+            repository.swapDiscountBannerOrders(first, second)
+        }
+    }
+
+    // Admin Transport Services CRUD
+    fun saveTransportService(service: TransportService, onSaved: () -> Unit = {}) {
+        viewModelScope.launch {
+            repository.upsertTransportService(service)
+            _toastMessage.tryEmit("تم حفظ خدمة المواصلات وتحديث القسم")
+            onSaved()
+        }
+    }
+
+    fun deleteTransportService(id: String) {
+        viewModelScope.launch {
+            repository.deleteTransportService(id)
+            _toastMessage.tryEmit("تم حذف خدمة المواصلات")
         }
     }
 }

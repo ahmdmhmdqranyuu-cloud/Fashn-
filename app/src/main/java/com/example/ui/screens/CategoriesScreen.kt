@@ -15,12 +15,15 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DirectionsBus
 import androidx.compose.material.icons.rounded.LocalOffer
+import androidx.compose.material.icons.rounded.MedicalInformation
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -39,6 +42,7 @@ import com.example.ui.components.EmptyStateView
 import com.example.ui.components.ProductCard
 import com.example.ui.components.SearchAndFilterBar
 import com.example.ui.components.SectionHeader
+import com.example.ui.components.TransportServiceCard
 import com.example.ui.theme.BrandOrange
 
 @Composable
@@ -47,6 +51,7 @@ fun CategoriesScreen(
     onSearchChange: (String) -> Unit,
     onFilterClick: () -> Unit,
     onSelectCategory: (CategoryId?) -> Unit,
+    onSelectSubcategory: (String?) -> Unit,
     onToggleOffersOnly: (Boolean) -> Unit,
     onProductClick: (String) -> Unit,
     onToggleFavorite: (String) -> Unit,
@@ -178,53 +183,180 @@ fun CategoriesScreen(
             }
         }
 
-        item(key = "results_header") {
-            val actionLabel = if (uiState.activeFilterCount > 0) {
-                "تصفية (${uiState.activeFilterCount})"
-            } else {
-                uiState.sortOption.label
-            }
-            SectionHeader(
-                title = "$activeTitle (${products.size})",
-                actionLabel = actionLabel,
-                onActionClick = onFilterClick
-            )
-        }
-
-        if (products.isEmpty()) {
-            item(key = "empty_products") {
-                EmptyStateView(
-                    icon = Icons.Rounded.SearchOff,
-                    title = stringResource(R.string.empty_search_title),
-                    subtitle = stringResource(R.string.empty_search_subtitle),
-                    actionText = "عرض جميع المنتجات",
-                    onAction = {
-                        onSearchChange("")
-                        onSelectCategory(null)
-                        onToggleOffersOnly(false)
-                    }
-                )
-            }
-        } else {
-            items(products.chunked(2), key = { row -> row.joinToString("_") { it.id } }) { pair ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+        val selectedCat = uiState.selectedCategory
+        val categorySubcategories = selectedCat?.let { uiState.subcategoriesFor(it) }.orEmpty()
+        if (selectedCat != null && categorySubcategories.isNotEmpty()) {
+            item(key = "subcat_chips") {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.testTag("subcategory_chips_row")
                 ) {
-                    pair.forEach { product ->
-                        ProductCard(
-                            product = product,
-                            isFavorite = product.id in uiState.favoriteIds,
-                            onProductClick = { onProductClick(product.id) },
-                            onToggleFavorite = { onToggleFavorite(product.id) },
-                            onQuickAdd = { onQuickAdd(product) },
-                            modifier = Modifier.weight(1f)
+                    item(key = "sub_all") {
+                        val isAll = uiState.selectedSubcategoryId == null
+                        FilterChip(
+                            selected = isAll,
+                            onClick = { onSelectSubcategory(null) },
+                            label = { Text("الكل في ${CatalogData.categoryById(selectedCat).title}", fontWeight = FontWeight.Bold) },
+                            shape = RoundedCornerShape(18.dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = BrandOrange.copy(alpha = 0.16f),
+                                selectedLabelColor = BrandOrange,
+                                containerColor = MaterialTheme.colorScheme.surface
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = isAll,
+                                borderColor = if (isAll) BrandOrange else MaterialTheme.colorScheme.outline
+                            ),
+                            modifier = Modifier.testTag("chip_subcat_all")
                         )
                     }
-                    if (pair.size == 1) {
-                        Spacer(modifier = Modifier.weight(1f))
+                    items(categorySubcategories, key = { it.id }) { sub ->
+                        val isSelected = uiState.selectedSubcategoryId == sub.id
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { onSelectSubcategory(if (isSelected) null else sub.id) },
+                            label = { Text(sub.title, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium) },
+                            shape = RoundedCornerShape(18.dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = BrandOrange.copy(alpha = 0.16f),
+                                selectedLabelColor = BrandOrange,
+                                containerColor = MaterialTheme.colorScheme.surface
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = isSelected,
+                                borderColor = if (isSelected) BrandOrange else MaterialTheme.colorScheme.outline
+                            ),
+                            modifier = Modifier.testTag("chip_subcat_${sub.id}")
+                        )
+                    }
+                }
+            }
+        }
+
+        if (selectedCat == CategoryId.PHARMACY) {
+            item(key = "pharmacy_compliance_banner") {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFFFFF8E1),
+                    border = BorderStroke(1.dp, Color(0xFFFFB300).copy(alpha = 0.55f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .testTag("pharmacy_compliance_notice")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MedicalInformation,
+                            contentDescription = null,
+                            tint = Color(0xFF9E6B00)
+                        )
+                        Text(
+                            text = "تنبيه تنظيمي: الأدوية التي تتطلب وصفة طبية تخضع للتحقق من الترخيص والوصفة المعتمدة ولا تُباع مباشرة دون مراجعة الصيدلية.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFF6B4800)
+                        )
+                    }
+                }
+            }
+        }
+
+        if (selectedCat == CategoryId.TRANSPORT) {
+            val q = uiState.searchQuery.trim()
+            val services = uiState.transportServices.filter { srv ->
+                val subOk = uiState.selectedSubcategoryId == null || srv.subcategoryId == uiState.selectedSubcategoryId
+                val qOk = q.isEmpty() ||
+                    srv.providerName.contains(q, ignoreCase = true) ||
+                    srv.route.contains(q, ignoreCase = true) ||
+                    srv.vehicleType.contains(q, ignoreCase = true)
+                subOk && qOk
+            }
+            item(key = "transport_header") {
+                SectionHeader(
+                    title = "خدمات وخطوط المواصلات (${services.size})",
+                    actionLabel = null
+                )
+            }
+            if (services.isEmpty()) {
+                item(key = "empty_transport") {
+                    EmptyStateView(
+                        icon = Icons.Rounded.DirectionsBus,
+                        title = "لا توجد خطوط مطابقة",
+                        subtitle = "جرّب اختيار تصنيف فرعي آخر أو تواصل مع منسّق المواصلات من لوحة الإدارة.",
+                        actionText = "عرض كل الخطوط",
+                        onAction = {
+                            onSelectSubcategory(null)
+                            onSearchChange("")
+                        }
+                    )
+                }
+            } else {
+                items(services, key = { it.id }) { srv ->
+                    TransportServiceCard(
+                        service = srv,
+                        subcategoryTitle = uiState.subcategoryById(srv.subcategoryId)?.title,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                }
+            }
+        } else {
+            item(key = "results_header") {
+                val subLabel = uiState.subcategoryById(uiState.selectedSubcategoryId)?.title
+                val headerTitle = if (subLabel != null) "$activeTitle • $subLabel (${products.size})" else "$activeTitle (${products.size})"
+                val actionLabel = if (uiState.activeFilterCount > 0) {
+                    "تصفية (${uiState.activeFilterCount})"
+                } else {
+                    uiState.sortOption.label
+                }
+                SectionHeader(
+                    title = headerTitle,
+                    actionLabel = actionLabel,
+                    onActionClick = onFilterClick
+                )
+            }
+
+            if (products.isEmpty()) {
+                item(key = "empty_products") {
+                    EmptyStateView(
+                        icon = Icons.Rounded.SearchOff,
+                        title = stringResource(R.string.empty_search_title),
+                        subtitle = stringResource(R.string.empty_search_subtitle),
+                        actionText = "عرض جميع المنتجات",
+                        onAction = {
+                            onSearchChange("")
+                            onSelectCategory(null)
+                            onToggleOffersOnly(false)
+                        }
+                    )
+                }
+            } else {
+                items(products.chunked(2), key = { row -> row.joinToString("_") { it.id } }) { pair ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        pair.forEach { product ->
+                            ProductCard(
+                                product = product,
+                                isFavorite = product.id in uiState.favoriteIds,
+                                onProductClick = { onProductClick(product.id) },
+                                onToggleFavorite = { onToggleFavorite(product.id) },
+                                onQuickAdd = { onQuickAdd(product) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (pair.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
                     }
                 }
             }

@@ -2,7 +2,7 @@ package com.example.data.model
 
 import androidx.compose.ui.graphics.Color
 
-enum class CategoryId(val key: String) {
+enum class CategoryId(val key: String, val isServiceCategory: Boolean = false) {
     PHARMACY("pharmacy"),
     FOOD("food"),
     CLOTHES("clothes"),
@@ -10,7 +10,9 @@ enum class CategoryId(val key: String) {
     HOME_APPLIANCES("home_appliances"),
     PERFUMES("perfumes"),
     DETERGENTS("detergents"),
-    COSMETICS("cosmetics")
+    COSMETICS("cosmetics"),
+    HERBS_SPICES("herbs_spices"),
+    TRANSPORT("transport", isServiceCategory = true)
 }
 
 enum class ProductArtType {
@@ -37,7 +39,14 @@ enum class ProductArtType {
     DETERGENT_SPRAY,
     COSMETICS_SKINCARE,
     COSMETICS_MAKEUP,
-    COSMETICS_HAIRCARE
+    COSMETICS_HAIRCARE,
+    HERBS_SPICES_JAR,
+    HERBS_TEA,
+    HERBS_OIL,
+    HERBS_BEANS,
+    TRANSPORT_TAXI,
+    TRANSPORT_MICROBUS,
+    TRANSPORT_DELIVERY
 }
 
 data class StoreCategory(
@@ -48,6 +57,14 @@ data class StoreCategory(
     val gradientEnd: Color,
     val accentCircleColor: Color,
     val accentTextColor: Color
+)
+
+data class StoreSubcategory(
+    val id: String,
+    val categoryId: CategoryId,
+    val title: String,
+    val sortOrder: Int = 0,
+    val isCustom: Boolean = false
 )
 
 data class Product(
@@ -70,12 +87,112 @@ data class Product(
     val managedInCloud: Boolean = false,
     val imagePath: String? = null,
     val isVisible: Boolean = true,
-    val isCustom: Boolean = false
+    val isCustom: Boolean = false,
+    val subcategoryId: String? = null,
+    val requiresPrescription: Boolean = false
 ) {
     val discountPercent: Int?
         get() = oldPrice?.takeIf { it > price }?.let {
             (((it - price) / it) * 100.0).toInt()
         }
+}
+
+enum class BannerColorPreset(
+    val key: String,
+    val label: String,
+    val start: Color,
+    val end: Color
+) {
+    ORANGE("orange", "برتقالي متجر الفشن", Color(0xFFFF5900), Color(0xFFFF9A1F)),
+    CRIMSON("crimson", "أحمر العروض", Color(0xFFD81B60), Color(0xFFFF6B95)),
+    EMERALD("emerald", "أخضر طبيعي", Color(0xFF15803D), Color(0xFF34D399)),
+    AMBER("amber", "ذهبي العطارة", Color(0xFFB45309), Color(0xFFF59E0B)),
+    INDIGO("indigo", "بنفسجي عصري", Color(0xFF4338CA), Color(0xFF818CF8)),
+    TEAL("teal", "فيروزي نظافة", Color(0xFF0F766E), Color(0xFF2DD4BF)),
+    BLUE("blue", "أزرق أجهزة", Color(0xFF0369A1), Color(0xFF38BDF8)),
+    PURPLE("purple", "أرجواني تجميل", Color(0xFF7E22CE), Color(0xFFC084FC));
+
+    companion object {
+        fun fromKey(key: String): BannerColorPreset =
+            entries.firstOrNull { it.key == key } ?: ORANGE
+    }
+}
+
+data class DiscountBannerItem(
+    val id: String,
+    val categoryId: CategoryId,
+    val title: String,
+    val description: String,
+    val configuredDiscountPercent: Int,
+    val imagePath: String? = null,
+    val colorPreset: String = BannerColorPreset.ORANGE.key,
+    val startDateMillis: Long,
+    val endDateMillis: Long,
+    val isEnabled: Boolean = true,
+    val showInMainBanner: Boolean = true,
+    val sortOrder: Int = 0
+)
+
+data class ActiveDiscountBanner(
+    val item: DiscountBannerItem,
+    val category: StoreCategory,
+    val effectiveDiscountPercent: Int,
+    val maxActualCategoryDiscount: Int,
+    val discountedProductsCount: Int
+)
+
+data class TransportService(
+    val id: String,
+    val subcategoryId: String,
+    val providerName: String,
+    val vehicleType: String,
+    val route: String,
+    val phone: String,
+    val tripPrice: Double,
+    val scheduleNote: String = "",
+    val isAvailable: Boolean = true
+)
+
+/**
+ * Computes active main-banner discount cards strictly grounded in REAL product discounts.
+ * - Expired, disabled, or hidden cards are excluded automatically.
+ * - Cards whose category has zero actual discounted products are excluded (no fake discounts!).
+ * - Displayed discount % is capped at the real maximum product discount in that category.
+ */
+fun computeActiveDiscountBanners(
+    banners: List<DiscountBannerItem>,
+    categories: List<StoreCategory>,
+    visibleProducts: List<Product>,
+    nowMillis: Long = System.currentTimeMillis()
+): List<ActiveDiscountBanner> {
+    val categoryMap = categories.associateBy { it.id }
+    val productsByCat = visibleProducts.groupBy { it.categoryId }
+
+    return banners
+        .asSequence()
+        .filter { it.isEnabled && it.showInMainBanner }
+        .filter { nowMillis in it.startDateMillis..it.endDateMillis }
+        .sortedBy { it.sortOrder }
+        .mapNotNull { banner ->
+            val category = categoryMap[banner.categoryId] ?: return@mapNotNull null
+            val catProducts = productsByCat[banner.categoryId].orEmpty()
+            val realDiscounts = catProducts.mapNotNull { it.discountPercent }.filter { it > 0 }
+            val maxReal = realDiscounts.maxOrNull() ?: return@mapNotNull null
+            val effectivePercent = if (banner.configuredDiscountPercent > 0) {
+                minOf(banner.configuredDiscountPercent, maxReal)
+            } else {
+                maxReal
+            }
+            if (effectivePercent <= 0) return@mapNotNull null
+            ActiveDiscountBanner(
+                item = banner,
+                category = category,
+                effectiveDiscountPercent = effectivePercent,
+                maxActualCategoryDiscount = maxReal,
+                discountedProductsCount = realDiscounts.size
+            )
+        }
+        .toList()
 }
 
 data class PromoBanner(

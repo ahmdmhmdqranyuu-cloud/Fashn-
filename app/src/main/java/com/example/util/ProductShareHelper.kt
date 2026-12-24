@@ -167,6 +167,13 @@ object ProductShareHelper {
             ProductArtType.COSMETICS_SKINCARE,
             ProductArtType.COSMETICS_MAKEUP,
             ProductArtType.COSMETICS_HAIRCARE -> R.drawable.img_cat_cosmetics_1798052563812
+            ProductArtType.HERBS_SPICES_JAR,
+            ProductArtType.HERBS_TEA,
+            ProductArtType.HERBS_OIL,
+            ProductArtType.HERBS_BEANS -> R.drawable.img_cat_herbs_1798085744344
+            ProductArtType.TRANSPORT_TAXI,
+            ProductArtType.TRANSPORT_MICROBUS,
+            ProductArtType.TRANSPORT_DELIVERY -> R.drawable.img_cat_transport_1798085744661
             ProductArtType.MOBILE_EARBUDS,
             ProductArtType.MOBILE_CHARGER,
             ProductArtType.MOBILE_PHONE_CASE,

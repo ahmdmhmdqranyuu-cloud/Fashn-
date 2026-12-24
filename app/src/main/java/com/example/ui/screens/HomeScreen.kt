@@ -39,15 +39,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.CatalogData
+import com.example.data.model.ActiveDiscountBanner
 import com.example.data.model.CategoryId
 import com.example.data.model.Product
-import com.example.data.model.PromoBanner
 import com.example.ui.StoreUiState
 import com.example.ui.components.BrandHeader
 import com.example.ui.components.CategoryCard
+import com.example.ui.components.DiscountBannerCarousel
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.ProductCard
-import com.example.ui.components.PromoBannerCarousel
 import com.example.ui.components.SearchAndFilterBar
 import com.example.ui.components.SectionHeader
 import com.example.ui.theme.BrandOrange
@@ -61,7 +61,7 @@ fun HomeScreen(
     onFilterClick: () -> Unit,
     onCartClick: () -> Unit,
     onNotificationsClick: () -> Unit,
-    onBannerClick: (PromoBanner) -> Unit,
+    onDiscountBannerClick: (ActiveDiscountBanner) -> Unit,
     onCategoryClick: (CategoryId?) -> Unit,
     onOffersClick: () -> Unit,
     onProductClick: (String) -> Unit,
@@ -148,11 +148,13 @@ fun HomeScreen(
                 }
             }
         } else {
-            item(key = "promo_carousel") {
-                PromoBannerCarousel(
-                    banners = CatalogData.banners,
-                    onBannerClick = onBannerClick
-                )
+            if (uiState.activeDiscountBanners.isNotEmpty()) {
+                item(key = "promo_carousel") {
+                    DiscountBannerCarousel(
+                        activeBanners = uiState.activeDiscountBanners,
+                        onBannerClick = onDiscountBannerClick
+                    )
+                }
             }
 
             item(key = "ai_assistant_card") {

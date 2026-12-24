@@ -101,6 +101,24 @@ object CatalogData {
             gradientEnd = Color(0xFFE1C4EB),
             accentCircleColor = Color(0x55C48FD6),
             accentTextColor = Color(0xFF6A247E)
+        ),
+        StoreCategory(
+            id = CategoryId.HERBS_SPICES,
+            title = "العطارة",
+            subtitle = "توابل • أعشاب • زيوت • بقوليات",
+            gradientStart = Color(0xFFFFF3D6),
+            gradientEnd = Color(0xFFF8DFA2),
+            accentCircleColor = Color(0x55E5A93C),
+            accentTextColor = Color(0xFF8A4B08)
+        ),
+        StoreCategory(
+            id = CategoryId.TRANSPORT,
+            title = "المواصلات",
+            subtitle = "أجرة • ميكروباص • خطوط • توصيل",
+            gradientStart = Color(0xFFD8F3FF),
+            gradientEnd = Color(0xFFB8E8DC),
+            accentCircleColor = Color(0x5556B4D3),
+            accentTextColor = Color(0xFF0C5B6E)
         )
     )
 
@@ -688,7 +706,11 @@ object CatalogData {
             stockQty = 25,
             isFeaturedOffer = true
         )
-    )
+    ).map { product ->
+        product.copy(
+            subcategoryId = product.subcategoryId ?: Phase1SeedData.defaultSubcategoryByProductId[product.id]
+        )
+    } + Phase1SeedData.herbsProducts
 
     val initialNotifications: List<StoreNotification> = listOf(
         StoreNotification(

@@ -118,6 +118,18 @@ fun CategoryArtwork(
             contentScale = ContentScale.Crop,
             modifier = modifier.fillMaxSize()
         )
+        CategoryId.HERBS_SPICES -> Image(
+            painter = painterResource(R.drawable.img_cat_herbs_1798085744344),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
+        CategoryId.TRANSPORT -> Image(
+            painter = painterResource(R.drawable.img_cat_transport_1798085744661),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
         CategoryId.MOBILE_ACCESSORIES -> MobileAccessoriesIllustration(modifier = modifier.fillMaxSize())
         CategoryId.HOME_APPLIANCES -> HomeAppliancesIllustration(modifier = modifier.fillMaxSize())
     }
@@ -201,6 +213,23 @@ fun ProductArtwork(
         ProductArtType.APPLIANCE_FRIDGE -> FridgeIllustration(modifier = modifier.fillMaxSize())
         ProductArtType.APPLIANCE_WASHER -> WasherIllustration(modifier = modifier.fillMaxSize())
         ProductArtType.APPLIANCE_MICROWAVE -> HomeAppliancesIllustration(modifier = modifier.fillMaxSize())
+        ProductArtType.HERBS_SPICES_JAR,
+        ProductArtType.HERBS_TEA,
+        ProductArtType.HERBS_OIL,
+        ProductArtType.HERBS_BEANS -> Image(
+            painter = painterResource(R.drawable.img_cat_herbs_1798085744344),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
+        ProductArtType.TRANSPORT_TAXI,
+        ProductArtType.TRANSPORT_MICROBUS,
+        ProductArtType.TRANSPORT_DELIVERY -> Image(
+            painter = painterResource(R.drawable.img_cat_transport_1798085744661),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
     }
 }
 
