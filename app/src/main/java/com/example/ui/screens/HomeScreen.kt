@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -271,70 +272,90 @@ fun HomeScreen(
             }
 
             item(key = "ai_assistant_card") {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = Color.White,
-                    border = BorderStroke(1.dp, BrandTeal.copy(alpha = 0.28f)),
-                    shadowElevation = 2.dp,
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 2.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable(onClick = onOpenAiAssistant)
-                        .testTag("home_ai_assistant_card")
+                        .padding(horizontal = 14.dp, vertical = 3.dp)
+                        .padding(bottom = 3.dp)
                 ) {
-                    Row(
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color(0xFFCCE6E4),
+                        modifier = Modifier
+                            .matchParentSize()
+                            .offset(y = 3.5.dp)
+                    ) {}
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color(0xFFFFFDF9),
+                        border = BorderStroke(3.dp, Color.White),
+                        shadowElevation = 10.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(
-                                        BrandTeal.copy(alpha = 0.10f),
-                                        Color.White
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable(onClick = onOpenAiAssistant)
+                            .testTag("home_ai_assistant_card")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(
+                                            BrandTeal.copy(alpha = 0.14f),
+                                            Color(0xFFFFFDF9)
+                                        )
                                     )
                                 )
-                            )
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(11.dp))
-                                .background(
-                                    Brush.linearGradient(listOf(BrandTealBright, BrandTeal))
-                                )
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color.Transparent,
+                                shadowElevation = 5.dp,
+                                border = BorderStroke(2.dp, Color.White),
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.linearGradient(listOf(BrandTealBright, BrandTeal))
+                                        )
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AutoAwesome,
+                                        contentDescription = "المساعد الذكي",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "المساعد الذكي للتسوق",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = BrandTealDeep,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = "اقتراحات ذكية لأفضل العروض والمنتجات حسب ميزانيتك",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                             Icon(
-                                imageVector = Icons.Rounded.AutoAwesome,
-                                contentDescription = "المساعد الذكي",
-                                tint = Color.White,
-                                modifier = Modifier.size(19.dp)
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = BrandTeal,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "المساعد الذكي للتسوق",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                color = BrandTealDeep,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = "اقتراحات ذكية لأفضل العروض والمنتجات حسب ميزانيتك",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = BrandTeal,
-                            modifier = Modifier.size(20.dp)
-                        )
                     }
                 }
             }

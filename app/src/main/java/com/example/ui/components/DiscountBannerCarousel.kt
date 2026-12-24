@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -74,23 +75,42 @@ fun DiscountBannerCarousel(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = 14.dp, vertical = 2.dp)
+            .padding(bottom = 4.dp)
             .testTag("discount_banner_carousel")
     ) {
-        HorizontalPager(
-            state = pagerState,
-            pageSpacing = 12.dp,
+        // 3D bottom bevel depth lip
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = Color(0xFFDFCEB8),
+            modifier = Modifier
+                .matchParentSize()
+                .offset(y = 4.dp)
+        ) {}
+
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = Color.White,
+            shadowElevation = 14.dp,
+            border = androidx.compose.foundation.BorderStroke(4.dp, Color.White),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(142.dp)
-                .clip(RoundedCornerShape(20.dp))
-        ) { page ->
-            val safeIndex = page.coerceIn(0, activeBanners.lastIndex)
-            val entry = activeBanners[safeIndex]
-            ActiveDiscountBannerCard(
-                entry = entry,
-                onClick = { onBannerClick(entry) }
-            )
+                .height(148.dp)
+        ) {
+            HorizontalPager(
+                state = pagerState,
+                pageSpacing = 12.dp,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(20.dp))
+            ) { page ->
+                val safeIndex = page.coerceIn(0, activeBanners.lastIndex)
+                val entry = activeBanners[safeIndex]
+                ActiveDiscountBannerCard(
+                    entry = entry,
+                    onClick = { onBannerClick(entry) }
+                )
+            }
         }
 
         if (activeBanners.size > 1) {

@@ -154,48 +154,17 @@ private fun StoreRoot(
     val uiState by storeViewModel.uiState.collectAsStateWithLifecycle()
     var preAuthLegalPage by remember { mutableStateOf<Boolean?>(null) } // true=privacy, false=terms
 
-    LaunchedEffect(pendingDeepLinkProductId, uiState.profileLoaded, uiState.profile) {
+    LaunchedEffect(pendingDeepLinkProductId) {
         val targetId = pendingDeepLinkProductId ?: return@LaunchedEffect
-        if (uiState.profileLoaded && uiState.profile != null && LegalPolicies.hasAcceptedCurrentPolicy(uiState.profile)) {
-            storeViewModel.openProductDetail(targetId)
-            onDeepLinkConsumed()
-        }
+        storeViewModel.openProductDetail(targetId)
+        onDeepLinkConsumed()
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        when {
-            !uiState.profileLoaded -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = BrandOrange)
-                }
-            }
-            uiState.profile == null -> {
-                SimpleAuthScreen(
-                    onCreateAccount = { name, age, address, policyVersion ->
-                        storeViewModel.createAccount(name, age, address, policyVersion)
-                    },
-                    onOpenPrivacyPolicy = { preAuthLegalPage = true },
-                    onOpenTermsOfUse = { preAuthLegalPage = false }
-                )
-            }
-            !LegalPolicies.hasAcceptedCurrentPolicy(uiState.profile) -> {
-                PolicyReconsentScreen(
-                    currentVersion = LegalPolicies.CURRENT_POLICY_VERSION,
-                    onAcceptUpdatedPolicy = {
-                        storeViewModel.acceptUpdatedPolicy(LegalPolicies.CURRENT_POLICY_VERSION)
-                    },
-                    onOpenPrivacyPolicy = { preAuthLegalPage = true },
-                    onOpenTermsOfUse = { preAuthLegalPage = false },
-                    onDeleteAccountAndExit = { storeViewModel.deleteAllAccountData() }
-                )
-            }
-            else -> {
-                AlfashnStoreApp(
-                    viewModel = storeViewModel,
-                    aiViewModel = aiViewModel
-                )
-            }
-        }
+        AlfashnStoreApp(
+            viewModel = storeViewModel,
+            aiViewModel = aiViewModel
+        )
 
         if (preAuthLegalPage != null) {
             BackHandler { preAuthLegalPage = null }

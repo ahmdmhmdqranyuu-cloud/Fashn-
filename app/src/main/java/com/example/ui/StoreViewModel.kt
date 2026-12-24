@@ -472,6 +472,7 @@ class StoreViewModel(
         viewModelScope.launch {
             repository.clearProfile()
             localState.value = LocalUiState()
+            _toastMessage.tryEmit("تم مسح بيانات التوصيل المحلية بنجاح")
         }
     }
 
