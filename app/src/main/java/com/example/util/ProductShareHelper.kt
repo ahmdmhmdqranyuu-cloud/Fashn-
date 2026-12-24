@@ -174,6 +174,17 @@ object ProductShareHelper {
             ProductArtType.TRANSPORT_TAXI,
             ProductArtType.TRANSPORT_MICROBUS,
             ProductArtType.TRANSPORT_DELIVERY -> R.drawable.img_cat_transport_1798085744661
+            ProductArtType.FRUITS_VEG_ART -> R.drawable.ic_grid_fruits
+            ProductArtType.MEAT_POULTRY_ART -> R.drawable.ic_grid_meat
+            ProductArtType.BAKERY_SWEETS_ART -> R.drawable.ic_grid_bakery
+            ProductArtType.TOYS_GIFTS_ART -> R.drawable.ic_grid_toys
+            ProductArtType.STATIONERY_ART -> R.drawable.ic_grid_stationery
+            ProductArtType.BABY_SUPPLIES_ART -> R.drawable.ic_grid_baby
+            ProductArtType.PLUMBING_ELECTRICAL_ART -> R.drawable.ic_grid_plumbing
+            ProductArtType.AGRICULTURE_ART -> R.drawable.ic_grid_agriculture
+            ProductArtType.DELIVERY_SHIPPING_ART -> R.drawable.ic_grid_delivery
+            ProductArtType.REAL_ESTATE_ART -> R.drawable.ic_grid_real_estate
+            ProductArtType.MAINTENANCE_ART -> R.drawable.ic_grid_maintenance
             ProductArtType.MOBILE_EARBUDS,
             ProductArtType.MOBILE_CHARGER,
             ProductArtType.MOBILE_PHONE_CASE,

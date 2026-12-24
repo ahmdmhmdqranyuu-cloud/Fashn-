@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,6 +35,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.CatalogData
@@ -44,15 +45,49 @@ import com.example.data.model.CategoryId
 import com.example.data.model.Product
 import com.example.ui.StoreUiState
 import com.example.ui.components.BrandHeader
-import com.example.ui.components.CategoryCard
 import com.example.ui.components.DiscountBannerCarousel
 import com.example.ui.components.EmptyStateView
+import com.example.ui.components.HomeCategoryTile
 import com.example.ui.components.ProductCard
 import com.example.ui.components.SearchAndFilterBar
 import com.example.ui.components.SectionHeader
-import com.example.ui.theme.BrandOrange
-import com.example.ui.theme.BrandOrangeBright
-import com.example.ui.theme.BrandOrangeDeep
+import com.example.ui.theme.BrandTeal
+import com.example.ui.theme.BrandTealBright
+import com.example.ui.theme.BrandTealDeep
+
+private data class MockupCategorySlot(
+    val id: CategoryId,
+    val shortLabel: String? = null
+)
+
+// Exact 4x5 (20 categories) RTL order from the user's reference Home screen image
+private val ExactMockupGridSlots: List<MockupCategorySlot> = listOf(
+    // Row 1 (Right -> Left in RTL)
+    MockupCategorySlot(CategoryId.FOOD, "أكل وشرب"),
+    MockupCategorySlot(CategoryId.PHARMACY, "أدوية"),
+    MockupCategorySlot(CategoryId.MOBILE_ACCESSORIES, "إكسسوارات محمول"),
+    MockupCategorySlot(CategoryId.CLOTHES, "ملابس"),
+    // Row 2
+    MockupCategorySlot(CategoryId.PERFUMES, "عطور وإكسسوار"),
+    MockupCategorySlot(CategoryId.HOME_APPLIANCES, "أجهزة منزلية"),
+    MockupCategorySlot(CategoryId.DETERGENTS, "منظفات"),
+    MockupCategorySlot(CategoryId.HERBS_SPICES, "عطارة"),
+    // Row 3
+    MockupCategorySlot(CategoryId.FRUITS_VEG, "خضار وفاكهة"),
+    MockupCategorySlot(CategoryId.MEAT_POULTRY, "لحوم ودواجن"),
+    MockupCategorySlot(CategoryId.BAKERY_SWEETS, "مخبوزات وحلويات"),
+    MockupCategorySlot(CategoryId.TOYS_GIFTS, "ألعاب وهدايا"),
+    // Row 4
+    MockupCategorySlot(CategoryId.STATIONERY, "مكتبة وأدوات مدرسية"),
+    MockupCategorySlot(CategoryId.BABY_SUPPLIES, "مستحضرات أطفال"),
+    MockupCategorySlot(CategoryId.PLUMBING_ELECTRICAL, "سباكة وكهرباء"),
+    MockupCategorySlot(CategoryId.AGRICULTURE, "زراعة وأسمدة"),
+    // Row 5
+    MockupCategorySlot(CategoryId.TRANSPORT, "مواصلات"),
+    MockupCategorySlot(CategoryId.DELIVERY_SHIPPING, "توصيل وشحن"),
+    MockupCategorySlot(CategoryId.REAL_ESTATE, "عقارات"),
+    MockupCategorySlot(CategoryId.MAINTENANCE, "خدمات وصيانة")
+)
 
 @Composable
 fun HomeScreen(
@@ -69,36 +104,50 @@ fun HomeScreen(
     onQuickAdd: (Product) -> Unit,
     onAdminShieldDoubleTap: () -> Unit,
     onOpenAiAssistant: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onLocationClick: () -> Unit = {}
 ) {
     val featuredOffers = uiState.allProducts.filter { it.isFeaturedOffer }
     val bestSellers = uiState.allProducts.filter { it.isBestSeller }
-    val categoryRows = CatalogData.categories.chunked(2)
+    val categoriesById = CatalogData.categories.associateBy { it.id }
+    val gridRows = ExactMockupGridSlots.chunked(4)
+
+    val shortLocation = uiState.deliveryAddress
+        .substringBefore("-")
+        .substringBefore("،")
+        .trim()
+        .ifBlank { "الفشن" }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp)
+        contentPadding = PaddingValues(bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        item(key = "header") {
-            BrandHeader(
-                cartCount = uiState.cartItemCount,
-                hasUnreadNotifications = uiState.hasUnreadNotifications,
-                onCartClick = onCartClick,
-                onNotificationsClick = onNotificationsClick,
-                onAdminShieldDoubleTap = onAdminShieldDoubleTap
-            )
-        }
+        // Exact orange wave hero header + overlapping cream search capsule
+        item(key = "header_with_search") {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                BrandHeader(
+                    cartCount = uiState.cartItemCount,
+                    hasUnreadNotifications = uiState.hasUnreadNotifications,
+                    unreadNotificationsCount = uiState.unreadNotificationsCount,
+                    deliveryLocationLabel = shortLocation,
+                    onCartClick = onCartClick,
+                    onNotificationsClick = onNotificationsClick,
+                    onAdminShieldDoubleTap = onAdminShieldDoubleTap,
+                    onLocationClick = onLocationClick,
+                    modifier = Modifier.padding(bottom = 22.dp)
+                )
 
-        item(key = "search_bar") {
-            SearchAndFilterBar(
-                query = uiState.searchQuery,
-                onQueryChange = onSearchChange,
-                onFilterClick = onFilterClick,
-                onSearchAction = {
-                    if (uiState.searchQuery.isNotBlank()) onCategoryClick(null)
-                }
-            )
+                SearchAndFilterBar(
+                    query = uiState.searchQuery,
+                    onQueryChange = onSearchChange,
+                    onFilterClick = onFilterClick,
+                    onSearchAction = {
+                        if (uiState.searchQuery.isNotBlank()) onCategoryClick(null)
+                    },
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
+            }
         }
 
         if (uiState.searchQuery.isNotBlank()) {
@@ -157,75 +206,6 @@ fun HomeScreen(
                 }
             }
 
-            item(key = "ai_assistant_card") {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, BrandOrange.copy(alpha = 0.35f)),
-                    shadowElevation = 2.dp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable(onClick = onOpenAiAssistant)
-                        .testTag("home_ai_assistant_card")
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(
-                                        BrandOrange.copy(alpha = 0.12f),
-                                        BrandOrangeBright.copy(alpha = 0.04f)
-                                    )
-                                )
-                            )
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(11.dp))
-                                .background(
-                                    Brush.linearGradient(listOf(BrandOrangeDeep, BrandOrangeBright))
-                                )
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AutoAwesome,
-                                contentDescription = "المساعد الذكي",
-                                tint = Color.White,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "المساعد الذكي للتسوق",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                color = BrandOrangeDeep,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = "اقتراحات ذكية لأفضل المنتجات والعروض حسب ميزانيتك",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = BrandOrange,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-            }
-
             item(key = "categories_header") {
                 SectionHeader(
                     title = stringResource(R.string.section_categories),
@@ -234,21 +214,33 @@ fun HomeScreen(
                 )
             }
 
-            items(categoryRows, key = { row -> row.joinToString("_") { it.id.key } }) { row ->
+            // Exact 4x5 (20 real categories) grid matching the uploaded reference screen
+            items(
+                items = gridRows,
+                key = { row -> "grid_" + row.joinToString("_") { it.id.key } }
+            ) { row ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    row.forEach { category ->
-                        CategoryCard(
-                            category = category,
-                            onClick = { onCategoryClick(category.id) },
-                            modifier = Modifier.weight(1f)
-                        )
+                    row.forEach { slot ->
+                        val category = categoriesById[slot.id]
+                        if (category != null) {
+                            HomeCategoryTile(
+                                category = category,
+                                labelOverride = slot.shortLabel,
+                                onClick = { onCategoryClick(category.id) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        } else {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
                     }
-                    if (row.size == 1) Spacer(modifier = Modifier.weight(1f))
+                    repeat(4 - row.size) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
                 }
             }
 
@@ -272,7 +264,76 @@ fun HomeScreen(
                             onProductClick = { onProductClick(product.id) },
                             onToggleFavorite = { onToggleFavorite(product.id) },
                             onQuickAdd = { onQuickAdd(product) },
-                            modifier = Modifier.width(154.dp)
+                            modifier = Modifier.width(156.dp)
+                        )
+                    }
+                }
+            }
+
+            item(key = "ai_assistant_card") {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color.White,
+                    border = BorderStroke(1.dp, BrandTeal.copy(alpha = 0.28f)),
+                    shadowElevation = 2.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 2.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable(onClick = onOpenAiAssistant)
+                        .testTag("home_ai_assistant_card")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(
+                                        BrandTeal.copy(alpha = 0.10f),
+                                        Color.White
+                                    )
+                                )
+                            )
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(
+                                    Brush.linearGradient(listOf(BrandTealBright, BrandTeal))
+                                )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = "المساعد الذكي",
+                                tint = Color.White,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "المساعد الذكي للتسوق",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = BrandTealDeep,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "اقتراحات ذكية لأفضل العروض والمنتجات حسب ميزانيتك",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = BrandTeal,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -311,13 +372,13 @@ fun HomeScreen(
 
             item(key = "footer_note") {
                 Text(
-                    text = "متجر الفشن • توصيل سريع داخل مدينة الفشن والقرى المجاورة",
+                    text = "الفشن ماركت • توصيل سريع داخل مدينة الفشن والقرى المجاورة",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 6.dp),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    textAlign = TextAlign.Center
                 )
             }
         }

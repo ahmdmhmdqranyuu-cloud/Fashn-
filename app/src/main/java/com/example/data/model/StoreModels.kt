@@ -12,7 +12,18 @@ enum class CategoryId(val key: String, val isServiceCategory: Boolean = false) {
     DETERGENTS("detergents"),
     COSMETICS("cosmetics"),
     HERBS_SPICES("herbs_spices"),
-    TRANSPORT("transport", isServiceCategory = true)
+    FRUITS_VEG("fruits_veg"),
+    MEAT_POULTRY("meat_poultry"),
+    BAKERY_SWEETS("bakery_sweets"),
+    TOYS_GIFTS("toys_gifts"),
+    STATIONERY("stationery"),
+    BABY_SUPPLIES("baby_supplies"),
+    PLUMBING_ELECTRICAL("plumbing_electrical"),
+    AGRICULTURE("agriculture"),
+    TRANSPORT("transport", isServiceCategory = true),
+    DELIVERY_SHIPPING("delivery_shipping", isServiceCategory = true),
+    REAL_ESTATE("real_estate", isServiceCategory = true),
+    MAINTENANCE("maintenance", isServiceCategory = true)
 }
 
 enum class ProductArtType {
@@ -46,7 +57,18 @@ enum class ProductArtType {
     HERBS_BEANS,
     TRANSPORT_TAXI,
     TRANSPORT_MICROBUS,
-    TRANSPORT_DELIVERY
+    TRANSPORT_DELIVERY,
+    FRUITS_VEG_ART,
+    MEAT_POULTRY_ART,
+    BAKERY_SWEETS_ART,
+    TOYS_GIFTS_ART,
+    STATIONERY_ART,
+    BABY_SUPPLIES_ART,
+    PLUMBING_ELECTRICAL_ART,
+    AGRICULTURE_ART,
+    DELIVERY_SHIPPING_ART,
+    REAL_ESTATE_ART,
+    MAINTENANCE_ART
 }
 
 data class StoreCategory(

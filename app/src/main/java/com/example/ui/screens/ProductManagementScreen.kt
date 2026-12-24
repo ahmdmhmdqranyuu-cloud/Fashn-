@@ -880,6 +880,17 @@ private fun ProductEditorSheet(
         CategoryId.COSMETICS -> ProductArtType.COSMETICS_SKINCARE
         CategoryId.HERBS_SPICES -> ProductArtType.HERBS_SPICES_JAR
         CategoryId.TRANSPORT -> ProductArtType.TRANSPORT_TAXI
+        CategoryId.FRUITS_VEG -> ProductArtType.FRUITS_VEG_ART
+        CategoryId.MEAT_POULTRY -> ProductArtType.MEAT_POULTRY_ART
+        CategoryId.BAKERY_SWEETS -> ProductArtType.BAKERY_SWEETS_ART
+        CategoryId.TOYS_GIFTS -> ProductArtType.TOYS_GIFTS_ART
+        CategoryId.STATIONERY -> ProductArtType.STATIONERY_ART
+        CategoryId.BABY_SUPPLIES -> ProductArtType.BABY_SUPPLIES_ART
+        CategoryId.PLUMBING_ELECTRICAL -> ProductArtType.PLUMBING_ELECTRICAL_ART
+        CategoryId.AGRICULTURE -> ProductArtType.AGRICULTURE_ART
+        CategoryId.DELIVERY_SHIPPING -> ProductArtType.DELIVERY_SHIPPING_ART
+        CategoryId.REAL_ESTATE -> ProductArtType.REAL_ESTATE_ART
+        CategoryId.MAINTENANCE -> ProductArtType.MAINTENANCE_ART
     }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(

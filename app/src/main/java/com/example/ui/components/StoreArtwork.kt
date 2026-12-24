@@ -83,31 +83,31 @@ fun CategoryArtwork(
 ) {
     when (categoryId) {
         CategoryId.PHARMACY -> Image(
-            painter = painterResource(R.drawable.img_cat_pharmacy_1798018128646),
+            painter = painterResource(R.drawable.ic_grid_pharmacy),
             contentDescription = contentDescription,
             contentScale = ContentScale.Crop,
             modifier = modifier.fillMaxSize()
         )
         CategoryId.FOOD -> Image(
-            painter = painterResource(R.drawable.img_cat_food_1798018130350),
+            painter = painterResource(R.drawable.ic_grid_food),
             contentDescription = contentDescription,
             contentScale = ContentScale.Crop,
             modifier = modifier.fillMaxSize()
         )
         CategoryId.CLOTHES -> Image(
-            painter = painterResource(R.drawable.img_cat_clothes_1798018131208),
+            painter = painterResource(R.drawable.ic_grid_clothes),
             contentDescription = contentDescription,
             contentScale = ContentScale.Crop,
             modifier = modifier.fillMaxSize()
         )
         CategoryId.PERFUMES -> Image(
-            painter = painterResource(R.drawable.img_cat_perfumes_1798018132147),
+            painter = painterResource(R.drawable.ic_grid_perfumes),
             contentDescription = contentDescription,
             contentScale = ContentScale.Crop,
             modifier = modifier.fillMaxSize()
         )
         CategoryId.DETERGENTS -> Image(
-            painter = painterResource(R.drawable.img_cat_detergents_1798052563795),
+            painter = painterResource(R.drawable.ic_grid_detergents),
             contentDescription = contentDescription,
             contentScale = ContentScale.Crop,
             modifier = modifier.fillMaxSize()
@@ -119,19 +119,95 @@ fun CategoryArtwork(
             modifier = modifier.fillMaxSize()
         )
         CategoryId.HERBS_SPICES -> Image(
-            painter = painterResource(R.drawable.img_cat_herbs_1798085744344),
+            painter = painterResource(R.drawable.ic_grid_herbs),
             contentDescription = contentDescription,
             contentScale = ContentScale.Crop,
             modifier = modifier.fillMaxSize()
         )
         CategoryId.TRANSPORT -> Image(
-            painter = painterResource(R.drawable.img_cat_transport_1798085744661),
+            painter = painterResource(R.drawable.ic_grid_transport),
             contentDescription = contentDescription,
             contentScale = ContentScale.Crop,
             modifier = modifier.fillMaxSize()
         )
-        CategoryId.MOBILE_ACCESSORIES -> MobileAccessoriesIllustration(modifier = modifier.fillMaxSize())
-        CategoryId.HOME_APPLIANCES -> HomeAppliancesIllustration(modifier = modifier.fillMaxSize())
+        CategoryId.MOBILE_ACCESSORIES -> Image(
+            painter = painterResource(R.drawable.ic_grid_mobile),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
+        CategoryId.HOME_APPLIANCES -> Image(
+            painter = painterResource(R.drawable.ic_grid_appliances),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
+        CategoryId.FRUITS_VEG -> Image(
+            painter = painterResource(R.drawable.ic_grid_fruits),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
+        CategoryId.MEAT_POULTRY -> Image(
+            painter = painterResource(R.drawable.ic_grid_meat),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
+        CategoryId.BAKERY_SWEETS -> Image(
+            painter = painterResource(R.drawable.ic_grid_bakery),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
+        CategoryId.TOYS_GIFTS -> Image(
+            painter = painterResource(R.drawable.ic_grid_toys),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
+        CategoryId.STATIONERY -> Image(
+            painter = painterResource(R.drawable.ic_grid_stationery),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
+        CategoryId.BABY_SUPPLIES -> Image(
+            painter = painterResource(R.drawable.ic_grid_baby),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
+        CategoryId.PLUMBING_ELECTRICAL -> Image(
+            painter = painterResource(R.drawable.ic_grid_plumbing),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
+        CategoryId.AGRICULTURE -> Image(
+            painter = painterResource(R.drawable.ic_grid_agriculture),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
+        CategoryId.DELIVERY_SHIPPING -> Image(
+            painter = painterResource(R.drawable.ic_grid_delivery),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
+        CategoryId.REAL_ESTATE -> Image(
+            painter = painterResource(R.drawable.ic_grid_real_estate),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
+        CategoryId.MAINTENANCE -> Image(
+            painter = painterResource(R.drawable.ic_grid_maintenance),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
     }
 }
 
@@ -226,6 +302,72 @@ fun ProductArtwork(
         ProductArtType.TRANSPORT_MICROBUS,
         ProductArtType.TRANSPORT_DELIVERY -> Image(
             painter = painterResource(R.drawable.img_cat_transport_1798085744661),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
+        ProductArtType.FRUITS_VEG_ART -> Image(
+            painter = painterResource(R.drawable.ic_grid_fruits),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
+        ProductArtType.MEAT_POULTRY_ART -> Image(
+            painter = painterResource(R.drawable.ic_grid_meat),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
+        ProductArtType.BAKERY_SWEETS_ART -> Image(
+            painter = painterResource(R.drawable.ic_grid_bakery),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
+        ProductArtType.TOYS_GIFTS_ART -> Image(
+            painter = painterResource(R.drawable.ic_grid_toys),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
+        ProductArtType.STATIONERY_ART -> Image(
+            painter = painterResource(R.drawable.ic_grid_stationery),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
+        ProductArtType.BABY_SUPPLIES_ART -> Image(
+            painter = painterResource(R.drawable.ic_grid_baby),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
+        ProductArtType.PLUMBING_ELECTRICAL_ART -> Image(
+            painter = painterResource(R.drawable.ic_grid_plumbing),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
+        ProductArtType.AGRICULTURE_ART -> Image(
+            painter = painterResource(R.drawable.ic_grid_agriculture),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
+        ProductArtType.DELIVERY_SHIPPING_ART -> Image(
+            painter = painterResource(R.drawable.ic_grid_delivery),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
+        ProductArtType.REAL_ESTATE_ART -> Image(
+            painter = painterResource(R.drawable.ic_grid_real_estate),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
+        ProductArtType.MAINTENANCE_ART -> Image(
+            painter = painterResource(R.drawable.ic_grid_maintenance),
             contentDescription = contentDescription,
             contentScale = ContentScale.Crop,
             modifier = modifier.fillMaxSize()

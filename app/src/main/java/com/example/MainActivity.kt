@@ -279,11 +279,12 @@ fun AlfashnStoreApp(
                 }
             }
         ) { innerPadding ->
+            val isEdgeToEdgeHomeHero = currentOverlay == null && uiState.selectedTab == AppTab.HOME
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .statusBarsPadding()
+                    .then(if (isEdgeToEdgeHomeHero) Modifier else Modifier.statusBarsPadding())
             ) {
                 AnimatedContent(
                     targetState = currentOverlay ?: uiState.selectedTab,
@@ -540,7 +541,8 @@ fun AlfashnStoreApp(
                                 onToggleFavorite = viewModel::toggleFavorite,
                                 onQuickAdd = { viewModel.addToCart(it) },
                                 onAdminShieldDoubleTap = viewModel::openAdminPasswordDialog,
-                                onOpenAiAssistant = viewModel::openAiAssistant
+                                onOpenAiAssistant = viewModel::openAiAssistant,
+                                onLocationClick = { viewModel.selectTab(AppTab.ACCOUNT) }
                             )
                         }
 

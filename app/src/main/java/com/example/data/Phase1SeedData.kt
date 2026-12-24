@@ -78,7 +78,51 @@ object Phase1SeedData {
         StoreSubcategory("sub_tr_beni_suef", CategoryId.TRANSPORT, "الفشن إلى بني سويف", 1),
         StoreSubcategory("sub_tr_cairo", CategoryId.TRANSPORT, "الفشن إلى القاهرة", 2),
         StoreSubcategory("sub_tr_govs", CategoryId.TRANSPORT, "مواصلات المحافظات", 3),
-        StoreSubcategory("sub_tr_delivery", CategoryId.TRANSPORT, "خدمات النقل والتوصيل", 4)
+        StoreSubcategory("sub_tr_delivery", CategoryId.TRANSPORT, "خدمات النقل والتوصيل", 4),
+
+        // Fruits & Vegetables
+        StoreSubcategory("sub_fv_veg", CategoryId.FRUITS_VEG, "خضار طازج", 0),
+        StoreSubcategory("sub_fv_fruit", CategoryId.FRUITS_VEG, "فاكهة موسمية", 1),
+
+        // Meat & Poultry
+        StoreSubcategory("sub_mp_beef", CategoryId.MEAT_POULTRY, "لحوم بلدي", 0),
+        StoreSubcategory("sub_mp_poultry", CategoryId.MEAT_POULTRY, "دواجن طازجة", 1),
+
+        // Bakery & Sweets
+        StoreSubcategory("sub_bk_bread", CategoryId.BAKERY_SWEETS, "مخبوزات طازجة", 0),
+        StoreSubcategory("sub_bk_sweets", CategoryId.BAKERY_SWEETS, "حلويات وتورتات", 1),
+
+        // Toys & Gifts
+        StoreSubcategory("sub_ty_toys", CategoryId.TOYS_GIFTS, "ألعاب أطفال", 0),
+        StoreSubcategory("sub_ty_gifts", CategoryId.TOYS_GIFTS, "هدايا وبوكسات", 1),
+
+        // Stationery & School Supplies
+        StoreSubcategory("sub_st_school", CategoryId.STATIONERY, "أدوات مدرسية", 0),
+        StoreSubcategory("sub_st_books", CategoryId.STATIONERY, "كتب وقرطاسية", 1),
+
+        // Baby Supplies
+        StoreSubcategory("sub_bb_care", CategoryId.BABY_SUPPLIES, "عناية وحفاضات", 0),
+        StoreSubcategory("sub_bb_feed", CategoryId.BABY_SUPPLIES, "رضاعة وتغذية", 1),
+
+        // Plumbing & Electrical
+        StoreSubcategory("sub_pe_plumbing", CategoryId.PLUMBING_ELECTRICAL, "أدوات سباكة", 0),
+        StoreSubcategory("sub_pe_electric", CategoryId.PLUMBING_ELECTRICAL, "كهرباء وإضاءة", 1),
+
+        // Agriculture & Fertilizers
+        StoreSubcategory("sub_ag_seeds", CategoryId.AGRICULTURE, "بذور وشتلات", 0),
+        StoreSubcategory("sub_ag_fert", CategoryId.AGRICULTURE, "أسمدة وعناية زراعية", 1),
+
+        // Delivery & Shipping
+        StoreSubcategory("sub_dl_instant", CategoryId.DELIVERY_SHIPPING, "توصيل طلبات سريع", 0),
+        StoreSubcategory("sub_dl_cargo", CategoryId.DELIVERY_SHIPPING, "شحن طرود ومستلزمات", 1),
+
+        // Real Estate
+        StoreSubcategory("sub_re_sale", CategoryId.REAL_ESTATE, "شقق ومنازل للبيع", 0),
+        StoreSubcategory("sub_re_rent", CategoryId.REAL_ESTATE, "إيجار ومحلات", 1),
+
+        // Maintenance & Services
+        StoreSubcategory("sub_mn_ac", CategoryId.MAINTENANCE, "صيانة أجهزة وتكييف", 0),
+        StoreSubcategory("sub_mn_home", CategoryId.MAINTENANCE, "سباكة وكهرباء منزلية", 1)
     )
 
     val defaultSubcategoryByProductId: Map<String, String> = mapOf(
@@ -205,6 +249,195 @@ object Phase1SeedData {
             colors = emptyList(),
             stockQty = 30,
             subcategoryId = "sub_hb_drinks"
+        )
+    )
+
+    val extraMockupCategoryProducts: List<Product> = listOf(
+        Product(
+            id = "fv_1",
+            categoryId = CategoryId.FRUITS_VEG,
+            title = "سلة خضار وفاكهة طازجة يومية (5 كيلو)",
+            subtitle = "طماطم، خيار، جزر، تفاح وموز بلدي",
+            description = "مجموعة منتقاة بعناية من مزارع الفشن وبني سويف تصل طازجة لباب منزلك نفس اليوم.",
+            merchant = "خضروات الخير - الفشن",
+            price = 145.0,
+            oldPrice = 180.0,
+            rating = 4.9,
+            reviewCount = 86,
+            artType = ProductArtType.FRUITS_VEG_ART,
+            variants = listOf("3 كيلو", "5 كيلو", "8 كيلو"),
+            colors = emptyList(),
+            stockQty = 35,
+            isFeaturedOffer = true,
+            subcategoryId = "sub_fv_veg"
+        ),
+        Product(
+            id = "mp_1",
+            categoryId = CategoryId.MEAT_POULTRY,
+            title = "بوكس لحوم ودواجن بلدي طازج",
+            subtitle = "ذبح يومي وتقطيع وتغليف نظيف",
+            description = "لحم بلدي فريش ودواجن مزارع موثوقة معبأة ومبردة وجاهزة للطهي والتسوية.",
+            merchant = "جزارة البركة - الفشن",
+            price = 420.0,
+            oldPrice = 490.0,
+            rating = 4.8,
+            reviewCount = 64,
+            artType = ProductArtType.MEAT_POULTRY_ART,
+            variants = listOf("1 كيلو لحم", "فرخة + كيلو لحم"),
+            colors = emptyList(),
+            stockQty = 18,
+            subcategoryId = "sub_mp_beef"
+        ),
+        Product(
+            id = "bk_1",
+            categoryId = CategoryId.BAKERY_SWEETS,
+            title = "صندوق مخبوزات وحلويات صباحية مشكّل",
+            subtitle = "كرواسون، باتيه، دونات وكب كيك طازج",
+            description = "مخبوزات ساخنة يومياً من الفرن مباشرة مع تشكيلة حلويات شرقية وغربية فاخرة.",
+            merchant = "حلواني ومخبز الصفوة - الفشن",
+            price = 165.0,
+            oldPrice = 200.0,
+            rating = 4.9,
+            reviewCount = 112,
+            artType = ProductArtType.BAKERY_SWEETS_ART,
+            variants = listOf("صغير", "عائلي"),
+            colors = emptyList(),
+            stockQty = 25,
+            subcategoryId = "sub_bk_bread"
+        ),
+        Product(
+            id = "ty_1",
+            categoryId = CategoryId.TOYS_GIFTS,
+            title = "بوكس هدايا وألعاب أطفال مميز",
+            subtitle = "دبدوب ناعم مع تغليف هدايا فاخر",
+            description = "هدية رائعة لأعياد الميلاد والمناسبات السعيدة تشمل تغليفاً أنيقاً وبطاقة إهداء.",
+            merchant = "عالم الهدايا - الفشن",
+            price = 290.0,
+            oldPrice = 360.0,
+            rating = 4.8,
+            reviewCount = 47,
+            artType = ProductArtType.TOYS_GIFTS_ART,
+            variants = listOf("وسط", "كبير"),
+            colors = listOf("وردي", "أزرق"),
+            stockQty = 22,
+            subcategoryId = "sub_ty_gifts"
+        ),
+        Product(
+            id = "st_1",
+            categoryId = CategoryId.STATIONERY,
+            title = "طقم أدوات مدرسية وشنطة متكاملة",
+            subtitle = "أقلام، دفاتر، مسطرة، مقص وشنطة",
+            description = "كل مستلزمات العام الدراسي في طقم واحد عملي ومتين بأسعار مخفضة للطلاب.",
+            merchant = "مكتبة النجاح - الفشن",
+            price = 240.0,
+            oldPrice = 295.0,
+            rating = 4.7,
+            reviewCount = 58,
+            artType = ProductArtType.STATIONERY_ART,
+            variants = listOf("ابتدائي", "إعدادي/ثانوي"),
+            colors = listOf("أزرق", "برتقالي"),
+            stockQty = 40,
+            subcategoryId = "sub_st_school"
+        ),
+        Product(
+            id = "bb_1",
+            categoryId = CategoryId.BABY_SUPPLIES,
+            title = "مجموعة العناية اليومية للطفل الرضيع",
+            subtitle = "ببرونة آمنة + لهاية + حفاضات",
+            description = "منتجات طبية آمنة ومناسبة لبشرة الأطفال الحساسة وخالية من المواد الضارة.",
+            merchant = "بيبي كير - الفشن",
+            price = 310.0,
+            oldPrice = 370.0,
+            rating = 4.9,
+            reviewCount = 74,
+            artType = ProductArtType.BABY_SUPPLIES_ART,
+            variants = listOf("حديث الولادة", "6-12 شهر"),
+            colors = listOf("أبيض", "أزرق"),
+            stockQty = 28,
+            subcategoryId = "sub_bb_care"
+        ),
+        Product(
+            id = "pe_1",
+            categoryId = CategoryId.PLUMBING_ELECTRICAL,
+            title = "حقيبة عدد وصيانة سباكة وكهرباء",
+            subtitle = "مفك، مفتاح، جهاز قياس وكابلات",
+            description = "طقم عملي عالي الجودة للاستخدام المنزلي وأعمال التركيب والصيانة اليومية.",
+            merchant = "مخزن الإيمان للعدد - الفشن",
+            price = 385.0,
+            oldPrice = 450.0,
+            rating = 4.8,
+            reviewCount = 41,
+            artType = ProductArtType.PLUMBING_ELECTRICAL_ART,
+            variants = listOf("طقم أساسي", "طقم محترف"),
+            colors = listOf("برتقالي"),
+            stockQty = 16,
+            subcategoryId = "sub_pe_plumbing"
+        ),
+        Product(
+            id = "ag_1",
+            categoryId = CategoryId.AGRICULTURE,
+            title = "مجموعة بذور وأسمدة ومستلزمات زراعة منزلية",
+            subtitle = "تربة غنية + شتلات + رشاش ري",
+            description = "مستلزمات زراعية موثوقة للحدائق المنزلية والأراضي الزراعية في مركز الفشن.",
+            merchant = "المركز الزراعي - الفشن",
+            price = 195.0,
+            oldPrice = 240.0,
+            rating = 4.8,
+            reviewCount = 39,
+            artType = ProductArtType.AGRICULTURE_ART,
+            variants = listOf("عبوة منزلية", "عبوة مزرعة"),
+            colors = listOf("أخضر"),
+            stockQty = 30,
+            subcategoryId = "sub_ag_seeds"
+        ),
+        Product(
+            id = "dl_1",
+            categoryId = CategoryId.DELIVERY_SHIPPING,
+            title = "خدمة توصيل سريع داخل الفشن والقرى",
+            subtitle = "مندوب خاص خلال 30 دقيقة عبر واتساب",
+            description = "أرسل واستلم طلباتك وأغراضك بأمان وسرعة مع متابعة مباشرة عبر الهاتف أو واتساب.",
+            merchant = "توصيل الفشن السريع",
+            price = 25.0,
+            rating = 4.9,
+            reviewCount = 138,
+            artType = ProductArtType.DELIVERY_SHIPPING_ART,
+            variants = listOf("داخل المدينة", "للقرى المجاورة"),
+            colors = emptyList(),
+            stockQty = 99,
+            subcategoryId = "sub_dl_instant"
+        ),
+        Product(
+            id = "re_1",
+            categoryId = CategoryId.REAL_ESTATE,
+            title = "شقق ومحلات للإيجار والبيع داخل الفشن",
+            subtitle = "تواصل مباشر للمعاينة وحجز الموعد",
+            description = "عروض عقارية محدثة في أبرز مناطق مدينة الفشن (شارع الجيش، المحطة، وسط المدينة).",
+            merchant = "عقارات الفشن الموثوقة",
+            price = 1500.0,
+            rating = 4.7,
+            reviewCount = 31,
+            artType = ProductArtType.REAL_ESTATE_ART,
+            variants = listOf("معاينة إيجار", "معاينة شراء"),
+            colors = emptyList(),
+            stockQty = 10,
+            subcategoryId = "sub_re_sale"
+        ),
+        Product(
+            id = "mn_1",
+            categoryId = CategoryId.MAINTENANCE,
+            title = "زيارة فني صيانة منزلية وتكييفات",
+            subtitle = "فحص وإصلاح فوري مع ضمان الخدمة",
+            description = "فنيون متخصصون في الكهرباء والسباكة وصيانة التكييفات والأجهزة المنزلية داخل الفشن.",
+            merchant = "مركز الصيانة الشامل - الفشن",
+            price = 120.0,
+            oldPrice = 160.0,
+            rating = 4.9,
+            reviewCount = 92,
+            artType = ProductArtType.MAINTENANCE_ART,
+            variants = listOf("سباكة/كهرباء", "تكييف/أجهزة"),
+            colors = emptyList(),
+            stockQty = 50,
+            subcategoryId = "sub_mn_ac"
         )
     )
 

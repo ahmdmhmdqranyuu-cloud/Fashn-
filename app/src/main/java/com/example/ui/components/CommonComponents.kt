@@ -86,11 +86,21 @@ import com.example.data.model.CategoryId
 import com.example.data.model.Product
 import com.example.data.model.PromoBanner
 import com.example.data.model.StoreCategory
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.rounded.LocalOffer
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.ui.graphics.Path
 import com.example.ui.theme.BadgeRed
 import com.example.ui.theme.BrandGoldAccent
 import com.example.ui.theme.BrandOrange
 import com.example.ui.theme.BrandOrangeBright
 import com.example.ui.theme.BrandOrangeDeep
+import com.example.ui.theme.BrandTeal
+import com.example.ui.theme.BrandTealBright
+import com.example.ui.theme.BrandTealDeep
+import com.example.ui.theme.BrandTealSoft
 import kotlinx.coroutines.delay
 import java.text.NumberFormat
 import java.util.Locale
@@ -107,141 +117,312 @@ fun BrandHeader(
     onCartClick: () -> Unit,
     onNotificationsClick: () -> Unit,
     modifier: Modifier = Modifier,
-    onAdminShieldDoubleTap: () -> Unit = {}
+    onAdminShieldDoubleTap: () -> Unit = {},
+    unreadNotificationsCount: Int = if (hasUnreadNotifications) 1 else 0,
+    deliveryLocationLabel: String = "الفشن",
+    onLocationClick: () -> Unit = {},
+    showHeroWave: Boolean = true
 ) {
     val doubleTapDetector = androidx.compose.runtime.remember { com.example.util.DoubleTapDetector() }
+    val bgCream = MaterialTheme.colorScheme.background
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        // Right side (Start in RTL): Logo + Title + Hidden Shield + Tagline
+    if (!showHeroWave) {
         Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            StoreBrandBagIcon(modifier = Modifier.size(34.dp))
-            Column {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = buildAnnotatedString {
-                            withStyle(SpanStyle(color = BrandOrange, fontWeight = FontWeight.ExtraBold)) {
-                                append("متجر ")
-                            }
-                            withStyle(SpanStyle(color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.ExtraBold)) {
-                                append("الفشن")
-                            }
-                        },
-                        style = MaterialTheme.typography.headlineSmall.copy(
-                            fontSize = 20.sp,
-                            lineHeight = 23.sp
-                        )
-                    )
-                    IconButton(
-                        onClick = {
-                            if (doubleTapDetector.onTap()) {
-                                onAdminShieldDoubleTap()
-                            }
-                        },
-                        modifier = Modifier.testTag("admin_shield_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Shield,
-                            contentDescription = "حماية المتجر",
-                            tint = BrandOrange.copy(alpha = 0.72f),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                StoreBrandBagIcon(modifier = Modifier.size(34.dp))
                 Text(
-                    text = stringResource(R.string.store_tagline),
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.5.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = "الفشن ماركت",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                    color = BrandTealDeep
+                )
+                IconButton(
+                    onClick = { if (doubleTapDetector.onTap()) onAdminShieldDoubleTap() },
+                    modifier = Modifier.testTag("admin_shield_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Shield,
+                        contentDescription = "حماية المتجر",
+                        tint = BrandOrange,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            IconButton(
+                onClick = onNotificationsClick,
+                modifier = Modifier.testTag("header_notifications_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Notifications,
+                    contentDescription = stringResource(R.string.cd_notifications),
+                    tint = BrandTealDeep
                 )
             }
         }
+        return
+    }
 
-        // Left side (End in RTL): Circular Cart Button & Notification Button
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFFFF6400),
+                        Color(0xFFFF8A14),
+                        Color(0xFFFFA529)
+                    )
+                )
+            )
+    ) {
+        // Decorative orange/teal/cream wave arcs matching the mockup hero banner
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(176.dp)
+                .align(Alignment.BottomCenter)
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
-                    shadowElevation = 2.dp,
-                    modifier = Modifier.size(44.dp)
-                ) {}
-                IconButton(
-                    onClick = onCartClick,
-                    modifier = Modifier.testTag("header_cart_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.ShoppingCart,
-                        contentDescription = stringResource(R.string.cd_cart),
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(21.dp)
-                    )
-                }
-                if (cartCount > 0) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .offset(x = (-2).dp, y = 2.dp)
-                            .size(20.dp)
-                            .clip(CircleShape)
-                            .background(BrandGoldAccent)
-                    ) {
-                        Text(
-                            text = if (cartCount > 99) "99+" else cartCount.toString(),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 10.sp,
-                                lineHeight = 10.sp
-                            ),
-                            color = Color.White,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
-                }
-            }
+            val w = size.width
+            val h = size.height
 
-            Box(contentAlignment = Alignment.Center) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
-                    shadowElevation = 2.dp,
-                    modifier = Modifier.size(44.dp)
-                ) {}
-                IconButton(
-                    onClick = onNotificationsClick,
-                    modifier = Modifier.testTag("header_notifications_button")
+            // Subtle floating teal accent circles like the mockup
+            drawCircle(
+                color = BrandTeal.copy(alpha = 0.85f),
+                radius = 10.dp.toPx(),
+                center = Offset(w * 0.25f, h * 0.34f)
+            )
+            drawCircle(
+                color = BrandTealBright.copy(alpha = 0.55f),
+                radius = 5.dp.toPx(),
+                center = Offset(w * 0.29f, h * 0.45f)
+            )
+
+            // Soft golden inner swoosh
+            val goldenWave = Path().apply {
+                moveTo(0f, h * 0.72f)
+                cubicTo(w * 0.22f, h * 0.56f, w * 0.52f, h * 0.94f, w, h * 0.70f)
+                lineTo(w, h)
+                lineTo(0f, h)
+                close()
+            }
+            drawPath(goldenWave, color = Color(0xFFFFC14D).copy(alpha = 0.48f))
+
+            // Smooth cream base wave rising seamlessly into the cream Home background
+            val creamWave = Path().apply {
+                moveTo(0f, h * 0.83f)
+                cubicTo(w * 0.26f, h * 0.68f, w * 0.58f, h * 0.98f, w, h * 0.79f)
+                lineTo(w, h)
+                lineTo(0f, h)
+                close()
+            }
+            drawPath(creamWave, color = bgCream)
+        }
+
+        // Right-side (Start in RTL) 3D Scooter Mascot blended softly into the orange hero
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(bottom = 14.dp)
+                .width(126.dp)
+                .height(104.dp)
+                .clip(RoundedCornerShape(topEnd = 36.dp, bottomEnd = 36.dp))
+        ) {
+            Image(
+                painter = painterResource(R.drawable.img_fashn_mascot_hero),
+                contentDescription = stringResource(R.string.cd_app_logo),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            // Soft warm gradient veil on edges so the mascot blends naturally into the hero wave
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            0.0f to Color.Transparent,
+                            0.62f to Color.Transparent,
+                            1.0f to Color(0xBBFF7A0C)
+                        )
+                    )
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(top = 6.dp, bottom = 36.dp, start = 14.dp, end = 14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                // Start/Right spacer + Center Logo stack so mascot has breathing room
+                Spacer(modifier = Modifier.width(66.dp))
+
+                // Center: Exact 3D «الفشن ماركت» logo art + hidden double-tap shield + tagline
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Notifications,
-                        contentDescription = stringResource(R.string.cd_notifications),
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(21.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.img_logo_fashn_exact),
+                            contentDescription = "الفشن ماركت",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .height(54.dp)
+                                .width(136.dp)
+                        )
+                        // Hidden admin shield (double-tap required; full 48dp accessible hit target)
+                        IconButton(
+                            onClick = {
+                                if (doubleTapDetector.onTap()) {
+                                    onAdminShieldDoubleTap()
+                                }
+                            },
+                            modifier = Modifier
+                                .offset(x = 6.dp)
+                                .testTag("admin_shield_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Shield,
+                                contentDescription = "حماية المتجر",
+                                tint = Color.White.copy(alpha = 0.72f),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = stringResource(R.string.store_tagline),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        ),
+                        color = Color.White,
+                        maxLines = 1,
+                        modifier = Modifier.offset(y = (-2).dp)
                     )
                 }
-                if (hasUnreadNotifications) {
-                    Box(
+
+                // End/Left side: Notification Bell with count badge + "توصيل إلى الفشن" pill
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.White,
+                            shadowElevation = 4.dp,
+                            border = BorderStroke(1.5.dp, Color(0xFFFFD8A8)),
+                            modifier = Modifier.size(44.dp)
+                        ) {}
+                        IconButton(
+                            onClick = onNotificationsClick,
+                            modifier = Modifier.testTag("header_notifications_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Notifications,
+                                contentDescription = stringResource(R.string.cd_notifications),
+                                tint = BrandOrange,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        if (hasUnreadNotifications || unreadNotificationsCount > 0) {
+                            val badgeText = if (unreadNotificationsCount > 9) "9+" else unreadNotificationsCount.coerceAtLeast(1).toString()
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = (-2).dp, y = 2.dp)
+                                    .size(20.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White)
+                                    .padding(1.5.dp)
+                                    .clip(CircleShape)
+                                    .background(BrandOrange)
+                            ) {
+                                Text(
+                                    text = badgeText,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 9.5.sp,
+                                        lineHeight = 9.5.sp
+                                    ),
+                                    color = Color.White,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+                    }
+
+                    // Delivery location pill matching mockup
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = Color.White,
+                        shadowElevation = 4.dp,
+                        border = BorderStroke(1.dp, Color(0xFFF3E2CC)),
                         modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .offset(x = (-8).dp, y = 8.dp)
-                            .size(9.dp)
-                            .clip(CircleShape)
-                            .background(BadgeRed)
-                    )
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable(onClick = onLocationClick)
+                            .testTag("header_location_pill")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.LocationOn,
+                                contentDescription = null,
+                                tint = BrandTeal,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = "توصيل إلى",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 8.5.sp,
+                                        lineHeight = 10.sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = deliveryLocationLabel.take(12),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 10.sp,
+                                            lineHeight = 11.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        ),
+                                        color = BrandTealDeep,
+                                        maxLines = 1
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                                        contentDescription = null,
+                                        tint = BrandTealDeep,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -263,28 +444,36 @@ fun SearchAndFilterBar(
             .shadow(
                 elevation = 8.dp,
                 shape = RoundedCornerShape(28.dp),
-                ambientColor = Color.Black.copy(alpha = 0.06f),
-                spotColor = Color.Black.copy(alpha = 0.08f)
+                ambientColor = BrandOrange.copy(alpha = 0.14f),
+                spotColor = BrandOrange.copy(alpha = 0.18f)
             ),
         shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
+        color = Color.White,
+        border = BorderStroke(1.dp, Color(0xFFF0E4D2))
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(44.dp)
-                .padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .height(48.dp)
+                .padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Search,
-                contentDescription = stringResource(R.string.cd_search),
-                tint = BrandOrange,
+            // Teal-accented search circle matching the mockup
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .padding(start = 8.dp, end = 6.dp)
-                    .size(22.dp)
-            )
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(BrandTealSoft)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Search,
+                    contentDescription = stringResource(R.string.cd_search),
+                    tint = BrandTealDeep,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
             Box(
                 modifier = Modifier.weight(1f),
                 contentAlignment = Alignment.CenterStart
@@ -292,8 +481,8 @@ fun SearchAndFilterBar(
                 if (query.isEmpty()) {
                     Text(
                         text = stringResource(R.string.search_placeholder),
-                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.sp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -306,7 +495,7 @@ fun SearchAndFilterBar(
                         fontSize = 14.sp,
                         color = MaterialTheme.colorScheme.onSurface
                     ),
-                    cursorBrush = SolidColor(BrandOrange),
+                    cursorBrush = SolidColor(BrandTeal),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { onSearchAction() }),
                     modifier = Modifier
@@ -327,24 +516,23 @@ fun SearchAndFilterBar(
                     )
                 }
             }
+            // Orange rounded square sliders filter button matching mockup
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .clickable(onClick = onFilterClick)
                     .testTag("search_filter_button")
-                    .padding(2.dp)
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .width(48.dp)
-                        .height(34.dp)
-                        .clip(RoundedCornerShape(17.dp))
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(
-                            Brush.horizontalGradient(
-                                listOf(BrandOrangeDeep, BrandOrangeBright)
+                            Brush.linearGradient(
+                                listOf(BrandOrangeBright, BrandOrange)
                             )
                         )
                 ) {
@@ -352,7 +540,7 @@ fun SearchAndFilterBar(
                         imageVector = Icons.Rounded.Tune,
                         contentDescription = stringResource(R.string.cd_filter),
                         tint = Color.White,
-                        modifier = Modifier.size(19.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
@@ -584,23 +772,14 @@ fun SectionHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(3.5.dp)
-                    .height(16.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(BrandOrange)
-            )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge.copy(fontSize = 16.sp),
-                color = MaterialTheme.colorScheme.onBackground
-            )
-        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontSize = 16.5.sp,
+                fontWeight = FontWeight.ExtraBold
+            ),
+            color = BrandTealDeep
+        )
         if (actionLabel != null && onActionClick != null) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -612,7 +791,10 @@ fun SectionHeader(
             ) {
                 Text(
                     text = actionLabel,
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp),
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
                     color = BrandOrange
                 )
                 Icon(
@@ -621,6 +803,147 @@ fun SectionHeader(
                     tint = BrandOrange,
                     modifier = Modifier.size(18.dp)
                 )
+            }
+        }
+    }
+}
+
+@Composable
+fun HomeCategoryTile(
+    category: StoreCategory,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    labelOverride: String? = null
+) {
+    val displayTitle = labelOverride ?: category.title
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = Color.White,
+        shadowElevation = 2.dp,
+        border = BorderStroke(0.7.dp, Color(0xFFF2E7DA)),
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .testTag("category_card_${category.id.key}")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 3.dp, vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp)
+                    .clip(RoundedCornerShape(13.dp))
+            ) {
+                CategoryArtwork(
+                    categoryId = category.id,
+                    contentDescription = displayTitle
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(22.dp)
+                    .padding(horizontal = 2.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = displayTitle,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = if (displayTitle.length > 14) 8.5.sp else 9.8.sp,
+                        lineHeight = 10.5.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = BrandTealDeep,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun HomeShortcutTile(
+    title: String,
+    icon: ImageVector,
+    gradientStart: Color,
+    gradientEnd: Color,
+    onClick: () -> Unit,
+    testTagName: String,
+    modifier: Modifier = Modifier,
+    badgeLabel: String? = null
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = Color.White,
+        shadowElevation = 2.dp,
+        border = BorderStroke(0.8.dp, Color(0xFFF1E7DA)),
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+            .testTag(testTagName)
+    ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 7.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(58.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Brush.linearGradient(listOf(gradientStart, gradientEnd)))
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = title,
+                        tint = Color.White,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = 10.5.sp,
+                        lineHeight = 12.5.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = BrandTealDeep,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.height(26.dp)
+                )
+            }
+            badgeLabel?.let { badge ->
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 4.dp, end = 4.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(BrandTeal)
+                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                ) {
+                    Text(
+                        text = badge,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 7.5.sp,
+                            lineHeight = 9.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        ),
+                        color = Color.White
+                    )
+                }
             }
         }
     }
@@ -769,14 +1092,35 @@ fun ProductCard(
                     imagePath = product.imagePath
                 )
 
-                // Share button at TopStart with full 48dp accessible hit target
+                // Discount Badge Pill at TopStart matching mockup (-20%, -30%)
+                product.discountPercent?.let { discount ->
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(6.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(BrandOrange)
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = "-$discount%",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            ),
+                            color = Color.White
+                        )
+                    }
+                }
+
+                // Share button at BottomStart with full 48dp accessible hit target (zero collision!)
                 IconButton(
                     onClick = {
                         if (onShareClick != null) onShareClick()
                         else com.example.util.ProductShareHelper.shareProduct(context, product)
                     },
                     modifier = Modifier
-                        .align(Alignment.TopStart)
+                        .align(Alignment.BottomStart)
                         .testTag("share_product_${product.id}")
                 ) {
                     Box(
@@ -784,36 +1128,18 @@ fun ProductCard(
                         modifier = Modifier
                             .size(28.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.9f))
+                            .background(Color.White.copy(alpha = 0.92f))
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Share,
                             contentDescription = "مشاركة ${product.title}",
-                            tint = BrandOrangeDeep,
-                            modifier = Modifier.size(15.dp)
+                            tint = BrandTealDeep,
+                            modifier = Modifier.size(14.dp)
                         )
                     }
                 }
 
-                // Discount Badge Pill at BottomStart (no collision with Share or Favorite!)
-                product.discountPercent?.let { discount ->
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(5.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(BrandOrange)
-                            .padding(horizontal = 6.dp, vertical = 1.dp)
-                    ) {
-                        Text(
-                            text = "-$discount%",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            color = Color.White
-                        )
-                    }
-                }
-
-                // Favorite heart toggle with full 48dp touch target
+                // Teal-outlined favorite heart toggle at TopEnd matching mockup
                 IconButton(
                     onClick = onToggleFavorite,
                     modifier = Modifier
@@ -823,9 +1149,9 @@ fun ProductCard(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(28.dp)
+                            .size(29.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.9f))
+                            .background(Color.White.copy(alpha = 0.94f))
                     ) {
                         Icon(
                             imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder,
@@ -834,8 +1160,8 @@ fun ProductCard(
                             } else {
                                 stringResource(R.string.cd_favorite)
                             },
-                            tint = if (isFavorite) BadgeRed else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
+                            tint = if (isFavorite) BadgeRed else BrandTeal,
+                            modifier = Modifier.size(17.dp)
                         )
                     }
                 }
@@ -956,88 +1282,125 @@ fun StoreBottomBar(
         BottomNavItem(AppTab.ACCOUNT, R.string.nav_account, Icons.Rounded.Person, Icons.Outlined.Person)
     )
 
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 12.dp,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
+    Box(
+        modifier = modifier.fillMaxWidth()
     ) {
-        Row(
+        // White rounded top bar anchored to bottom edge
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .height(66.dp)
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceAround
+                .align(Alignment.BottomCenter),
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            color = Color.White,
+            shadowElevation = 14.dp,
+            border = BorderStroke(0.6.dp, Color(0xFFEEE3D5))
         ) {
-            items.forEach { item ->
-                val isSelected = selectedTab == item.tab
-                val tintColor by animateColorAsState(
-                    targetValue = if (isSelected) BrandOrange else MaterialTheme.colorScheme.onSurfaceVariant,
-                    label = "nav_tint"
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .height(68.dp)
+                    .padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceAround
+            ) {
+                items.forEach { item ->
+                    if (item.tab == AppTab.CART) {
+                        // Reserve clean center slot for raised teal circular Cart button
+                        Spacer(modifier = Modifier.weight(1f))
+                    } else {
+                        val isSelected = selectedTab == item.tab
+                        val textTint by animateColorAsState(
+                            targetValue = if (isSelected) BrandOrange else BrandTealDeep,
+                            label = "nav_text_tint"
+                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(62.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable { onTabSelected(item.tab) }
+                                .testTag("nav_tab_${item.tab.name.lowercase()}")
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .width(if (isSelected) 48.dp else 32.dp)
+                                    .height(28.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (isSelected) BrandOrange else Color.Transparent)
+                            ) {
+                                Icon(
+                                    imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
+                                    contentDescription = stringResource(item.labelRes),
+                                    tint = if (isSelected) Color.White else BrandTealDeep,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = stringResource(item.labelRes),
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontSize = 10.5.sp,
+                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold
+                                ),
+                                color = textTint,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Raised circular teal Cart FAB button centered above the bar matching the mockup
+        val isCartSelected = selectedTab == AppTab.CART
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .offset(y = (-18).dp)
+                .size(62.dp)
+                .clip(CircleShape)
+                .background(Color.White)
+                .padding(4.dp)
+                .clip(CircleShape)
+                .background(
+                    Brush.linearGradient(
+                        if (isCartSelected) listOf(BrandOrangeBright, BrandOrange)
+                        else listOf(BrandTealBright, BrandTeal)
+                    )
                 )
+                .clickable { onTabSelected(AppTab.CART) }
+                .testTag("nav_tab_cart")
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.ShoppingCart,
+                contentDescription = stringResource(R.string.nav_cart),
+                tint = Color.White,
+                modifier = Modifier.size(27.dp)
+            )
+            if (cartCount > 0) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .weight(1f)
-                        .height(64.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { onTabSelected(item.tab) }
-                        .testTag("nav_tab_${item.tab.name.lowercase()}")
+                        .align(Alignment.TopEnd)
+                        .offset(x = (-6).dp, y = 6.dp)
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(BrandOrange)
                 ) {
-                    // Top thin orange indicator pill matching mockup
-                    if (isSelected) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .padding(top = 2.dp)
-                                .width(28.dp)
-                                .height(3.5.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(BrandOrange)
-                        )
-                    }
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
-                                contentDescription = stringResource(item.labelRes),
-                                tint = tintColor,
-                                modifier = Modifier.size(23.dp)
-                            )
-                            if (item.tab == AppTab.CART && cartCount > 0) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .offset(x = 8.dp, y = (-5).dp)
-                                        .size(16.dp)
-                                        .clip(CircleShape)
-                                        .background(BrandOrange)
-                                ) {
-                                    Text(
-                                        text = if (cartCount > 9) "9+" else cartCount.toString(),
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                        color = Color.White
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = stringResource(item.labelRes),
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontSize = 11.sp,
-                                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium
-                            ),
-                            color = tintColor,
-                            maxLines = 1
-                        )
-                    }
+                    Text(
+                        text = if (cartCount > 9) "9+" else cartCount.toString(),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 9.sp,
+                            lineHeight = 9.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        ),
+                        color = Color.White
+                    )
                 }
             }
         }

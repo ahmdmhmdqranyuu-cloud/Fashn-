@@ -1,14 +1,14 @@
 <resources>
     <string name="app_name">متجر الفشن</string>
-    <string name="store_tagline">كل ما تحتاجه في مكان واحد</string>
-    <string name="search_placeholder">ابحث عن منتج أو قسم...</string>
-    <string name="section_categories">تسوق حسب القسم</string>
-    <string name="section_offers">عروض اليوم</string>
+    <string name="store_tagline">كل احتياجاتك في مكان واحد</string>
+    <string name="search_placeholder">ابحث عن منتجات، ماركات وأكثر...</string>
+    <string name="section_categories">تسوق حسب الفئة</string>
+    <string name="section_offers">عروض مميزة</string>
     <string name="view_all">عرض الكل</string>
     <string name="shop_now">تسوق الآن</string>
     <string name="currency_egp">ج.م</string>
     <string name="nav_home">الرئيسية</string>
-    <string name="nav_categories">التصنيفات</string>
+    <string name="nav_categories">الفئات</string>
     <string name="nav_cart">السلة</string>
     <string name="nav_favorites">المفضلة</string>
     <string name="nav_account">حسابي</string>

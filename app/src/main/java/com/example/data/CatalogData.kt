@@ -112,6 +112,78 @@ object CatalogData {
             accentTextColor = Color(0xFF8A4B08)
         ),
         StoreCategory(
+            id = CategoryId.FRUITS_VEG,
+            title = "خضار وفاكهة",
+            subtitle = "طازج يومياً • بلدي",
+            gradientStart = Color(0xFFEAF7D9),
+            gradientEnd = Color(0xFFD2EEB0),
+            accentCircleColor = Color(0x559CD15E),
+            accentTextColor = Color(0xFF3E6E12)
+        ),
+        StoreCategory(
+            id = CategoryId.MEAT_POULTRY,
+            title = "لحوم ودواجن",
+            subtitle = "بلدي • طازج • مذبوح يومياً",
+            gradientStart = Color(0xFFFFE4DC),
+            gradientEnd = Color(0xFFFFC7B7),
+            accentCircleColor = Color(0x55F29074),
+            accentTextColor = Color(0xFF962D18)
+        ),
+        StoreCategory(
+            id = CategoryId.BAKERY_SWEETS,
+            title = "مخبوزات وحلويات",
+            subtitle = "مخبوزات طازجة • تورتات • شرقي",
+            gradientStart = Color(0xFFFFF1D4),
+            gradientEnd = Color(0xFFFFDFA6),
+            accentCircleColor = Color(0x55F5BC5E),
+            accentTextColor = Color(0xFF8F5400)
+        ),
+        StoreCategory(
+            id = CategoryId.TOYS_GIFTS,
+            title = "ألعاب وهدايا",
+            subtitle = "ألعاب أطفال • بوكسات هدايا",
+            gradientStart = Color(0xFFEFE6FF),
+            gradientEnd = Color(0xFFDCCBFF),
+            accentCircleColor = Color(0x55B293F2),
+            accentTextColor = Color(0xFF532F99)
+        ),
+        StoreCategory(
+            id = CategoryId.STATIONERY,
+            title = "مكتبة وأدوات مدرسية",
+            subtitle = "كتب • كشاكيل • شنط مدرسية",
+            gradientStart = Color(0xFFE0F2FF),
+            gradientEnd = Color(0xFFC2E3FF),
+            accentCircleColor = Color(0x5575BCF2),
+            accentTextColor = Color(0xFF0C5A96)
+        ),
+        StoreCategory(
+            id = CategoryId.BABY_SUPPLIES,
+            title = "مستحضرات أطفال",
+            subtitle = "ببرونات • حفاضات • عناية للرضع",
+            gradientStart = Color(0xFFFFE7E2),
+            gradientEnd = Color(0xFFFFCFC4),
+            accentCircleColor = Color(0x55F59D8A),
+            accentTextColor = Color(0xFF9E3A26)
+        ),
+        StoreCategory(
+            id = CategoryId.PLUMBING_ELECTRICAL,
+            title = "سباكة وكهرباء",
+            subtitle = "عدد • قطع غيار • كابلات",
+            gradientStart = Color(0xFFDDF5EB),
+            gradientEnd = Color(0xFFB9E8D5),
+            accentCircleColor = Color(0x556BC9A4),
+            accentTextColor = Color(0xFF116B4B)
+        ),
+        StoreCategory(
+            id = CategoryId.AGRICULTURE,
+            title = "زراعة وأسمدة",
+            subtitle = "بذور • شتلات • أسمدة ومبيدات",
+            gradientStart = Color(0xFFE8F5D4),
+            gradientEnd = Color(0xFFCFE8AA),
+            accentCircleColor = Color(0x5597C955),
+            accentTextColor = Color(0xFF3E6914)
+        ),
+        StoreCategory(
             id = CategoryId.TRANSPORT,
             title = "المواصلات",
             subtitle = "أجرة • ميكروباص • خطوط • توصيل",
@@ -119,6 +191,33 @@ object CatalogData {
             gradientEnd = Color(0xFFB8E8DC),
             accentCircleColor = Color(0x5556B4D3),
             accentTextColor = Color(0xFF0C5B6E)
+        ),
+        StoreCategory(
+            id = CategoryId.DELIVERY_SHIPPING,
+            title = "توصيل وشحن",
+            subtitle = "طلبات فورية • طرود داخل وخارج الفشن",
+            gradientStart = Color(0xFFFFEBD8),
+            gradientEnd = Color(0xFFFFD5AE),
+            accentCircleColor = Color(0x55F7AA68),
+            accentTextColor = Color(0xFF9C4700)
+        ),
+        StoreCategory(
+            id = CategoryId.REAL_ESTATE,
+            title = "عقارات",
+            subtitle = "شقق للبيع • إيجار • محلات وأراضي",
+            gradientStart = Color(0xFFDFF4E8),
+            gradientEnd = Color(0xFFBCE6CE),
+            accentCircleColor = Color(0x5575C79B),
+            accentTextColor = Color(0xFF136841)
+        ),
+        StoreCategory(
+            id = CategoryId.MAINTENANCE,
+            title = "خدمات وصيانة",
+            subtitle = "تكييفات • كهرباء • سباكة • أجهزة",
+            gradientStart = Color(0xFFE3F5F3),
+            gradientEnd = Color(0xFFC0E9E4),
+            accentCircleColor = Color(0x5564C4BA),
+            accentTextColor = Color(0xFF0E635C)
         )
     )
 
@@ -710,7 +809,7 @@ object CatalogData {
         product.copy(
             subcategoryId = product.subcategoryId ?: Phase1SeedData.defaultSubcategoryByProductId[product.id]
         )
-    } + Phase1SeedData.herbsProducts
+    } + Phase1SeedData.herbsProducts + Phase1SeedData.extraMockupCategoryProducts
 
     val initialNotifications: List<StoreNotification> = listOf(
         StoreNotification(
