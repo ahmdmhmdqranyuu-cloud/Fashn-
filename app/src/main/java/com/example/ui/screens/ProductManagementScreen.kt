@@ -32,8 +32,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Inventory2
@@ -81,7 +83,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.CatalogData
+import com.example.data.cloud.CloudOrder
+import com.example.data.model.AdminProductSort
+import com.example.data.model.AdminSession
 import com.example.data.model.CategoryId
+import com.example.data.model.CategoryManager
 import com.example.data.model.DiscountBannerItem
 import com.example.data.model.Product
 import com.example.data.model.ProductArtType
@@ -98,10 +104,15 @@ import com.example.util.ImageStorageHelper
 import kotlinx.coroutines.launch
 
 private enum class AdminSectionTab(val label: String, val tag: String) {
+    DASHBOARD("الرئيسية", "admin_tab_dashboard"),
     PRODUCTS("المنتجات", "admin_tab_products"),
     DISCOUNTS("الخصومات", "admin_tab_discounts"),
     SUBCATEGORIES("الأقسام الفرعية", "admin_tab_subcategories"),
-    TRANSPORT("المواصلات", "admin_tab_transport")
+    TRANSPORT("المواصلات", "admin_tab_transport"),
+    ORDERS("الطلبات", "admin_tab_orders"),
+    CUSTOMERS("العملاء", "admin_tab_customers"),
+    MERCHANTS("التجار", "admin_tab_merchants"),
+    MANAGERS("المديرين", "admin_tab_managers")
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -139,35 +150,92 @@ fun ProductManagementScreen(
     onDeleteSubcategory: (String) -> Unit = {},
     onSaveTransportService: (TransportService) -> Unit = {},
     onDeleteTransportService: (String) -> Unit = {},
+    onSaveManager: (CategoryManager, String?) -> Unit = { _, _ -> },
+    onDeleteManager: (String) -> Unit = {},
+    onAdvanceOrderStatus: (CloudOrder) -> Unit = {},
+    onOpenOrderWhatsApp: (CloudOrder) -> Unit = {},
+    onCloudAuthChanged: (Boolean) -> Unit = {},
+    onTriggerCloudSync: () -> Unit = {},
+    onLogoutAdmin: () -> Unit = onBack,
     modifier: Modifier = Modifier
 ) {
-    BackHandler(onBack = onBack)
+    val session = uiState.adminSession ?: AdminSession.superAdmin()
+    val allowedTabs = remember(session) {
+        buildList {
+            add(AdminSectionTab.DASHBOARD)
+            add(AdminSectionTab.PRODUCTS)
+            if (session.canManageDiscounts) add(AdminSectionTab.DISCOUNTS)
+            if (session.canManageSubcategories) add(AdminSectionTab.SUBCATEGORIES)
+            if (session.canManageTransport()) add(AdminSectionTab.TRANSPORT)
+            if (session.canManageOrders) {
+                add(AdminSectionTab.ORDERS)
+                add(AdminSectionTab.CUSTOMERS)
+            }
+            add(AdminSectionTab.MERCHANTS)
+            if (session.canManageAdmins) add(AdminSectionTab.MANAGERS)
+        }
+    }
 
-    var selectedTab by remember { mutableStateOf(AdminSectionTab.PRODUCTS) }
+    var selectedTab by remember { mutableStateOf(AdminSectionTab.DASHBOARD) }
     var showEditor by remember { mutableStateOf(false) }
     var editingProduct by remember { mutableStateOf<Product?>(null) }
     var pendingDeleteProduct by remember { mutableStateOf<Product?>(null) }
     var filterCategory by remember { mutableStateOf<CategoryId?>(null) }
+    var filterMerchant by remember { mutableStateOf<String?>(null) }
     var filterQuery by remember { mutableStateOf("") }
+    var productSort by remember { mutableStateOf(AdminProductSort.DEFAULT) }
 
     var requestAddDiscount by remember { mutableStateOf(false) }
     var requestAddSubcategory by remember { mutableStateOf(false) }
     var requestAddTransport by remember { mutableStateOf(false) }
+    var requestAddManager by remember { mutableStateOf(false) }
 
-    val adminProducts = remember(uiState.managedProducts, filterCategory, filterQuery) {
-        val q = filterQuery.trim()
-        uiState.managedProducts.filter { p ->
-            val catOk = filterCategory == null || p.categoryId == filterCategory
-            val qOk = q.isEmpty() || p.title.contains(q, ignoreCase = true) || p.subtitle.contains(q, ignoreCase = true)
-            catOk && qOk
+    // Back from secondary admin tab returns to Dashboard first; from Dashboard exits Admin Panel
+    BackHandler {
+        when {
+            showEditor -> showEditor = false
+            pendingDeleteProduct != null -> pendingDeleteProduct = null
+            selectedTab != AdminSectionTab.DASHBOARD -> selectedTab = AdminSectionTab.DASHBOARD
+            else -> onBack()
         }
     }
 
-    val (fabLabel, fabTag) = when (selectedTab) {
+    val allowedCategories = remember(session) {
+        CatalogData.categories.filter { !it.id.isServiceCategory && session.canAccessCategory(it.id) }
+    }
+
+    val roleScopedProducts = remember(uiState.managedProducts, session) {
+        uiState.managedProducts.filter { session.canAccessCategory(it.categoryId) }
+    }
+
+    val adminProducts = remember(roleScopedProducts, filterCategory, filterMerchant, filterQuery, productSort) {
+        val q = filterQuery.trim()
+        val filtered = roleScopedProducts.filter { p ->
+            val catOk = filterCategory == null || p.categoryId == filterCategory
+            val merchantOk = filterMerchant == null || p.merchant.equals(filterMerchant, ignoreCase = true)
+            val qOk = q.isEmpty() ||
+                p.title.contains(q, ignoreCase = true) ||
+                p.subtitle.contains(q, ignoreCase = true) ||
+                p.merchant.contains(q, ignoreCase = true)
+            catOk && merchantOk && qOk
+        }
+        when (productSort) {
+            AdminProductSort.DEFAULT -> filtered
+            AdminProductSort.NAME -> filtered.sortedBy { it.title }
+            AdminProductSort.PRICE_ASC -> filtered.sortedBy { it.price }
+            AdminProductSort.PRICE_DESC -> filtered.sortedByDescending { it.price }
+            AdminProductSort.STOCK_ASC -> filtered.sortedBy { it.stockQty }
+            AdminProductSort.DISCOUNT_DESC -> filtered.sortedByDescending { it.discountPercent ?: 0 }
+        }
+    }
+
+    val fabConfig: Pair<String, String>? = when (selectedTab) {
         AdminSectionTab.PRODUCTS -> "إضافة منتج" to "add_product_fab"
         AdminSectionTab.DISCOUNTS -> "إضافة خصم" to "add_discount_fab"
         AdminSectionTab.SUBCATEGORIES -> "إضافة فرعي" to "add_subcat_fab"
         AdminSectionTab.TRANSPORT -> "إضافة خدمة" to "add_transport_fab"
+        AdminSectionTab.MANAGERS -> "إضافة مدير" to "add_manager_fab"
+        else -> null
     }
 
     Scaffold(
@@ -177,30 +245,34 @@ fun ProductManagementScreen(
             .testTag("admin_panel_screen"),
         containerColor = MaterialTheme.colorScheme.background,
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = {
-                    when (selectedTab) {
-                        AdminSectionTab.PRODUCTS -> {
-                            editingProduct = null
-                            showEditor = true
+            fabConfig?.let { (fabLabel, fabTag) ->
+                FloatingActionButton(
+                    onClick = {
+                        when (selectedTab) {
+                            AdminSectionTab.PRODUCTS -> {
+                                editingProduct = null
+                                showEditor = true
+                            }
+                            AdminSectionTab.DISCOUNTS -> requestAddDiscount = true
+                            AdminSectionTab.SUBCATEGORIES -> requestAddSubcategory = true
+                            AdminSectionTab.TRANSPORT -> requestAddTransport = true
+                            AdminSectionTab.MANAGERS -> requestAddManager = true
+                            else -> Unit
                         }
-                        AdminSectionTab.DISCOUNTS -> requestAddDiscount = true
-                        AdminSectionTab.SUBCATEGORIES -> requestAddSubcategory = true
-                        AdminSectionTab.TRANSPORT -> requestAddTransport = true
-                    }
-                },
-                containerColor = BrandOrange,
-                contentColor = Color.White,
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.testTag(fabTag)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 16.dp)
+                    },
+                    containerColor = BrandOrange,
+                    contentColor = Color.White,
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.testTag(fabTag)
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = fabLabel)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(fabLabel, fontWeight = FontWeight.Bold)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = fabLabel)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(fabLabel, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
@@ -216,21 +288,35 @@ fun ProductManagementScreen(
                     .padding(horizontal = 8.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onBack, modifier = Modifier.testTag("manage_back_button")) {
+                IconButton(
+                    onClick = {
+                        if (selectedTab != AdminSectionTab.DASHBOARD) {
+                            selectedTab = AdminSectionTab.DASHBOARD
+                        } else {
+                            onBack()
+                        }
+                    },
+                    modifier = Modifier.testTag("manage_back_button")
+                ) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.cd_back))
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("لوحة إدارة المنتجات", style = MaterialTheme.typography.headlineSmall)
                     Text(
-                        "تحديث فوري وحفظ دائم لجميع المنتجات والصور",
+                        if (selectedTab == AdminSectionTab.DASHBOARD) "لوحة إدارة متجر الفشن" else selectedTab.label,
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+                    Text(
+                        session.role.labelAr + " • " + session.displayName,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.padding(end = 8.dp)
+                    modifier = Modifier.padding(end = 2.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -239,20 +325,30 @@ fun ProductManagementScreen(
                     ) {
                         Icon(Icons.Rounded.Shield, null, tint = BrandOrangeDeep, modifier = Modifier.size(16.dp))
                         Text(
-                            "إدارة",
+                            if (session.isSuperAdmin) "عام" else "قسم",
                             style = MaterialTheme.typography.labelMedium,
                             color = BrandOrangeDeep
                         )
                     }
                 }
+                IconButton(
+                    onClick = onLogoutAdmin,
+                    modifier = Modifier.testTag("admin_logout_button")
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.Logout,
+                        contentDescription = "تسجيل خروج الإدارة",
+                        tint = BadgeRed
+                    )
+                }
             }
 
-            // Admin Section Tabs Strip
+            // Admin Section Tabs Strip (role-scoped)
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(AdminSectionTab.entries, key = { it.name }) { tab ->
+                items(allowedTabs, key = { it.name }) { tab ->
                     val isSelected = selectedTab == tab
                     FilterChip(
                         selected = isSelected,
@@ -280,16 +376,30 @@ fun ProductManagementScreen(
             }
 
             when (selectedTab) {
+                AdminSectionTab.DASHBOARD -> {
+                    AdminDashboardTab(
+                        uiState = uiState,
+                        session = session,
+                        onNavigateTab = { key ->
+                            AdminSectionTab.entries.firstOrNull { it.name == key && it in allowedTabs }?.let {
+                                selectedTab = it
+                            }
+                        },
+                        onTriggerCloudSync = onTriggerCloudSync,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
                 AdminSectionTab.PRODUCTS -> {
-                    val visibleCount = uiState.managedProducts.count { it.isVisible }
-                    val hiddenCount = uiState.managedProducts.count { !it.isVisible }
+                    val visibleCount = roleScopedProducts.count { it.isVisible }
+                    val hiddenCount = roleScopedProducts.count { !it.isVisible }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        KpiPill("الكل", uiState.managedProducts.size.toString(), BrandOrangeDeep, Modifier.weight(1f))
+                        KpiPill("الكل", roleScopedProducts.size.toString(), BrandOrangeDeep, Modifier.weight(1f))
                         KpiPill("ظاهر للعملاء", visibleCount.toString(), SuccessGreen, Modifier.weight(1f))
                         KpiPill("مخفي", hiddenCount.toString(), BadgeRed, Modifier.weight(1f))
                     }
@@ -297,14 +407,34 @@ fun ProductManagementScreen(
                     OutlinedTextField(
                         value = filterQuery,
                         onValueChange = { filterQuery = it },
-                        placeholder = { Text("ابحث باسم المنتج داخل الإدارة...") },
+                        placeholder = { Text("ابحث باسم المنتج أو التاجر...") },
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
                             .testTag("admin_search_input")
                     )
+
+                    if (filterMerchant != null) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FilterChip(
+                                selected = true,
+                                onClick = { filterMerchant = null },
+                                label = { Text("التاجر: $filterMerchant") },
+                                trailingIcon = {
+                                    Icon(Icons.Rounded.Close, contentDescription = "إزالة فلتر التاجر", modifier = Modifier.size(16.dp))
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = BrandOrange.copy(alpha = 0.16f),
+                                    selectedLabelColor = BrandOrangeDeep
+                                )
+                            )
+                        }
+                    }
 
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
@@ -321,7 +451,7 @@ fun ProductManagementScreen(
                                 )
                             )
                         }
-                        items(CatalogData.categories.filter { !it.id.isServiceCategory }, key = { it.id.key }) { cat ->
+                        items(allowedCategories, key = { it.id.key }) { cat ->
                             FilterChip(
                                 selected = filterCategory == cat.id,
                                 onClick = { filterCategory = if (filterCategory == cat.id) null else cat.id },
@@ -334,9 +464,29 @@ fun ProductManagementScreen(
                         }
                     }
 
+                    // Sort Strip
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(AdminProductSort.entries, key = { it.name }) { opt ->
+                            val sel = productSort == opt
+                            FilterChip(
+                                selected = sel,
+                                onClick = { productSort = opt },
+                                label = { Text("ترتيب: ${opt.labelAr}", style = MaterialTheme.typography.labelSmall) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = BrandOrangeDeep,
+                                    selectedLabelColor = Color.White
+                                ),
+                                modifier = Modifier.testTag("admin_sort_${opt.name.lowercase()}")
+                            )
+                        }
+                    }
+
                     LazyColumn(
                         modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 92.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 92.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         if (adminProducts.isEmpty()) {
@@ -402,6 +552,47 @@ fun ProductManagementScreen(
                         modifier = Modifier.weight(1f)
                     )
                 }
+
+                AdminSectionTab.ORDERS -> {
+                    AdminOrdersTab(
+                        uiState = uiState,
+                        onAdvanceOrderStatus = onAdvanceOrderStatus,
+                        onOpenOrderWhatsApp = onOpenOrderWhatsApp,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                AdminSectionTab.CUSTOMERS -> {
+                    AdminCustomersTab(
+                        uiState = uiState,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                AdminSectionTab.MERCHANTS -> {
+                    AdminMerchantsTab(
+                        uiState = uiState,
+                        onSelectMerchantProducts = { merchantName ->
+                            filterMerchant = merchantName
+                            filterCategory = null
+                            selectedTab = AdminSectionTab.PRODUCTS
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                AdminSectionTab.MANAGERS -> {
+                    AdminManagersTab(
+                        uiState = uiState,
+                        onSaveManager = onSaveManager,
+                        onDeleteManager = onDeleteManager,
+                        onCloudAuthChanged = onCloudAuthChanged,
+                        onTriggerCloudSync = onTriggerCloudSync,
+                        showEditorRequest = requestAddManager,
+                        onConsumeEditorRequest = { requestAddManager = false },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
@@ -410,6 +601,7 @@ fun ProductManagementScreen(
         ProductEditorSheet(
             initial = editingProduct,
             uiState = uiState,
+            allowedCategories = allowedCategories.map { it.id },
             isSubmitting = uiState.isSubmitting,
             onDismiss = { showEditor = false },
             onSave = { cat, title, subtitle, desc, merchant, price, oldPrice, stock, art, imagePath, variants, colors, featured, best, isVisible, subcategoryId, requiresPrescription ->
@@ -616,6 +808,7 @@ private fun ManagedProductRow(
 private fun ProductEditorSheet(
     initial: Product?,
     uiState: StoreUiState,
+    allowedCategories: List<CategoryId>,
     isSubmitting: Boolean,
     onDismiss: () -> Unit,
     onSave: (
@@ -640,11 +833,15 @@ private fun ProductEditorSheet(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val productCategories = remember { CatalogData.categories.filter { !it.id.isServiceCategory } }
+    val productCategories = remember(allowedCategories) {
+        CatalogData.categories.filter { !it.id.isServiceCategory && it.id in allowedCategories }
+            .ifEmpty { CatalogData.categories.filter { !it.id.isServiceCategory } }
+    }
 
-    var categoryId by remember(initial) {
+    var categoryId by remember(initial, productCategories) {
         mutableStateOf(
-            initial?.categoryId?.takeUnless { it.isServiceCategory } ?: CategoryId.CLOTHES
+            initial?.categoryId?.takeIf { it in productCategories.map { c -> c.id } }
+                ?: productCategories.first().id
         )
     }
     var subcategoryId by remember(initial) { mutableStateOf(initial?.subcategoryId) }

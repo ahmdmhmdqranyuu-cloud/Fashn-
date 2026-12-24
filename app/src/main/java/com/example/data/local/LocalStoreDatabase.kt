@@ -95,6 +95,22 @@ data class TransportServiceEntity(
     val updatedAt: Long = System.currentTimeMillis()
 )
 
+@Entity(tableName = "category_managers")
+data class CategoryManagerEntity(
+    @PrimaryKey val id: String,
+    val displayName: String,
+    val email: String = "",
+    val role: String = "CATEGORY_MANAGER",
+    val assignedCategoriesCsv: String = "",
+    val canManageDiscounts: Boolean = false,
+    val canManageSubcategories: Boolean = true,
+    val canManageOrders: Boolean = false,
+    val isActive: Boolean = true,
+    val accessCodeHash: String = "",
+    val cloudLinked: Boolean = false,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
 @Entity(tableName = "local_cart_items")
 data class LocalCartItemEntity(
     @PrimaryKey val key: String,
@@ -344,6 +360,22 @@ interface LocalStoreDao {
 
     @Query("DELETE FROM transport_services WHERE id = :id")
     suspend fun hardDeleteTransportService(id: String)
+
+    // Category Managers (RBAC)
+    @Query("SELECT * FROM category_managers ORDER BY updatedAt DESC")
+    fun observeCategoryManagers(): Flow<List<CategoryManagerEntity>>
+
+    @Query("SELECT * FROM category_managers WHERE id = :id LIMIT 1")
+    suspend fun getCategoryManager(id: String): CategoryManagerEntity?
+
+    @Query("SELECT * FROM category_managers")
+    suspend fun getAllCategoryManagersOnce(): List<CategoryManagerEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCategoryManager(entity: CategoryManagerEntity)
+
+    @Query("DELETE FROM category_managers WHERE id = :id")
+    suspend fun deleteCategoryManager(id: String)
 }
 
 @Database(
@@ -359,9 +391,10 @@ interface LocalStoreDao {
         LocalReviewEntity::class,
         SubcategoryEntity::class,
         DiscountBannerEntity::class,
-        TransportServiceEntity::class
+        TransportServiceEntity::class,
+        CategoryManagerEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class LocalStoreDatabase : RoomDatabase() {
@@ -439,13 +472,36 @@ abstract class LocalStoreDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS category_managers (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        displayName TEXT NOT NULL,
+                        email TEXT NOT NULL DEFAULT '',
+                        role TEXT NOT NULL DEFAULT 'CATEGORY_MANAGER',
+                        assignedCategoriesCsv TEXT NOT NULL DEFAULT '',
+                        canManageDiscounts INTEGER NOT NULL DEFAULT 0,
+                        canManageSubcategories INTEGER NOT NULL DEFAULT 1,
+                        canManageOrders INTEGER NOT NULL DEFAULT 0,
+                        isActive INTEGER NOT NULL DEFAULT 1,
+                        accessCodeHash TEXT NOT NULL DEFAULT '',
+                        cloudLinked INTEGER NOT NULL DEFAULT 0,
+                        updatedAt INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): LocalStoreDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     LocalStoreDatabase::class.java,
                     "alfashn_local_v2.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { INSTANCE = it }
             }

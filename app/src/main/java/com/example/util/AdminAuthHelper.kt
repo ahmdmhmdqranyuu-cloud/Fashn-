@@ -8,10 +8,23 @@ object AdminAuthHelper {
     private const val EXPECTED_HASH_HEX = "8c0fd87fb4243b3e019236b3cd4cd3b423f27115cb7d6b7a69878e4bc96c578e"
 
     fun verifyPassword(input: String): Boolean {
-        if (input.isEmpty()) return false
-        val candidateBytes = sha256Bytes("$SALT:$input")
-        val expectedBytes = hexToBytes(EXPECTED_HASH_HEX)
-        return MessageDigest.isEqual(candidateBytes, expectedBytes)
+        return verifyHash(input, EXPECTED_HASH_HEX)
+    }
+
+    fun hashSecret(input: String): String {
+        val bytes = sha256Bytes("$SALT:$input")
+        return bytes.joinToString("") { "%02x".format(it) }
+    }
+
+    fun verifyHash(input: String, expectedHashHex: String): Boolean {
+        if (input.isEmpty() || expectedHashHex.length != 64) return false
+        return try {
+            val candidateBytes = sha256Bytes("$SALT:$input")
+            val expectedBytes = hexToBytes(expectedHashHex)
+            MessageDigest.isEqual(candidateBytes, expectedBytes)
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun sha256Bytes(value: String): ByteArray {

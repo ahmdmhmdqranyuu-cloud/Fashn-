@@ -3,6 +3,7 @@ package com.example
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
@@ -55,6 +56,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.data.cloud.CloudCatalogRepository
 import com.example.data.local.LocalStoreDatabase
 import com.example.data.local.LocalStoreRepository
 import com.example.data.model.AppTab
@@ -196,6 +198,7 @@ private fun StoreRoot(
         }
 
         if (preAuthLegalPage != null) {
+            BackHandler { preAuthLegalPage = null }
             LegalDocumentScreen(
                 isPrivacyPolicy = preAuthLegalPage == true,
                 onBack = { preAuthLegalPage = null }
@@ -214,6 +217,22 @@ fun AlfashnStoreApp(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val profile = uiState.profile
+    val cloudCatalogRepo = remember(context) {
+        runCatching { CloudCatalogRepository(context) }.getOrNull()
+    }
+
+    val shouldInterceptBack = uiState.showAdminPasswordDialog ||
+        uiState.showFilterSheet ||
+        uiState.overlayStack.isNotEmpty() ||
+        uiState.selectedTab != AppTab.HOME ||
+        uiState.selectedSubcategoryId != null ||
+        uiState.selectedCategory != null ||
+        uiState.offersOnlyFilter ||
+        uiState.searchQuery.isNotBlank()
+
+    BackHandler(enabled = shouldInterceptBack) {
+        viewModel.handleSystemBack()
+    }
 
     LaunchedEffect(Unit) {
         viewModel.toastMessage.collectLatest { message ->
@@ -435,7 +454,31 @@ fun AlfashnStoreApp(
                                 onSaveSubcategory = viewModel::saveSubcategory,
                                 onDeleteSubcategory = viewModel::deleteSubcategory,
                                 onSaveTransportService = viewModel::saveTransportService,
-                                onDeleteTransportService = viewModel::deleteTransportService
+                                onDeleteTransportService = viewModel::deleteTransportService,
+                                onSaveManager = { manager, rawCode ->
+                                    viewModel.saveCategoryManager(manager, rawCode)
+                                },
+                                onDeleteManager = viewModel::deleteCategoryManager,
+                                onAdvanceOrderStatus = viewModel::advanceOrderStatus,
+                                onOpenOrderWhatsApp = { order ->
+                                    val opened = openWhatsAppOrder(context, buildOrderWhatsAppMessage(order))
+                                    if (!opened) {
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("تعذر فتح واتساب على هذا الجهاز")
+                                        }
+                                    }
+                                },
+                                onCloudAuthChanged = viewModel::markCloudAdminAuthenticated,
+                                onTriggerCloudSync = {
+                                    if (cloudCatalogRepo != null) {
+                                        viewModel.syncWithCloud(cloudCatalogRepo)
+                                    } else {
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("خدمة المزامنة السحابية غير متوفرة حالياً")
+                                        }
+                                    }
+                                },
+                                onLogoutAdmin = viewModel::logoutAdminSession
                             )
                         }
 
@@ -596,7 +639,7 @@ fun AlfashnStoreApp(
             AdminPasswordDialog(
                 errorMessage = uiState.adminPasswordError,
                 onDismiss = viewModel::dismissAdminPasswordDialog,
-                onSubmit = { password -> viewModel.submitAdminPassword(password) }
+                onSubmit = { password -> viewModel.submitAdminOrManagerPassword(password) }
             )
         }
     }

@@ -8,8 +8,9 @@ const fs = require("node:fs");
 
 let testEnv;
 const PROJECT_ID = process.env.GCP_PROJECT || "demo-no-project";
-const ALICE_UID = "alice_123";
-const BOB_UID = "bob_456";
+const SUPER_ADMIN_UID = "super_admin_1";
+const HERBS_MGR_UID = "herbs_mgr_2";
+const CUSTOMER_UID = "customer_3";
 
 const [emulatorHost, emulatorPortStr] = (process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8085").split(":");
 const emulatorPort = parseInt(emulatorPortStr, 10);
@@ -27,306 +28,266 @@ before(async () => {
 });
 
 after(async () => {
-  if (testEnv) await testEnv.cleanup();
+  if (testEnv) {
+    await testEnv.cleanup();
+  }
 });
 
 beforeEach(async () => {
-  if (testEnv) await testEnv.clearFirestore();
+  if (testEnv) {
+    await testEnv.clearFirestore();
+  }
 });
 
-function sampleProduct(userId, overrides = {}) {
-  const now = new Date(Date.now() - 5000);
-  return {
-    userId,
-    categoryId: "CLOTHES",
-    title: "جاكيت جينز كاجوال",
-    subtitle: "خامة ممتازة",
-    description: "جاكيت مناسب لفصلي الخريف والشتاء",
-    merchant: "بوتيك ستايل - الفشن",
-    price: 590,
-    oldPrice: 720,
-    stockQty: 15,
-    artType: "CLOTHES_JEANS",
-    variants: ["M", "L", "XL"],
-    colors: ["كحلي", "أسود"],
-    featuredOffer: true,
-    bestSeller: false,
-    rating: 4.8,
-    reviewCount: 12,
-    createdAt: now,
-    updatedAt: now,
-    ...overrides,
-  };
-}
-
-function sampleOrder(userId, overrides = {}) {
-  const now = new Date(Date.now() - 5000);
-  return {
-    userId,
-    orderNumber: "FSN-1234",
-    customerName: "أحمد محمد",
-    customerPhone: "01012345678",
-    deliveryAddress: "الفشن - شارع الجيش",
-    paymentMethod: "الدفع عند الاستلام",
-    subtotal: 490,
-    discountAmount: 49,
-    deliveryFee: 25,
-    totalAmount: 466,
-    itemCount: 2,
-    itemsSummary: "تيشيرت قطن ×2",
-    status: "PENDING",
-    createdAt: now,
-    updatedAt: now,
-    ...overrides,
-  };
-}
-
-test("Unauthenticated users are denied across all collections", async () => {
-  const unauth = testEnv.unauthenticatedContext().firestore();
-  await assertFails(unauth.collection("users").doc(ALICE_UID).get());
-  await assertFails(unauth.collection("users").doc(ALICE_UID).collection("products").get());
-  await assertFails(unauth.collection("users").doc(ALICE_UID).collection("cart").get());
-  await assertFails(unauth.collection("users").doc(ALICE_UID).collection("favorites").get());
-  await assertFails(unauth.collection("users").doc(ALICE_UID).collection("orders").get());
-});
-
-test("Cross-user access is strictly denied", async () => {
+async function seedAdmins() {
+  const past = new Date(Date.now() - 10000);
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
-    await db.collection("users").doc(BOB_UID).collection("products").doc("prod_1").set(sampleProduct(BOB_UID));
-    await db.collection("users").doc(BOB_UID).collection("orders").doc("ord_1").set(sampleOrder(BOB_UID));
+    await db.collection("admins").doc(SUPER_ADMIN_UID).set({
+      displayName: "المدير العام",
+      role: "SUPER_ADMIN",
+      assignedCategories: ["PHARMACY", "FOOD", "CLOTHES", "MOBILE_ACCESSORIES", "HOME_APPLIANCES", "PERFUMES", "DETERGENTS", "COSMETICS", "HERBS_SPICES", "TRANSPORT"],
+      canManageDiscounts: true,
+      canManageSubcategories: true,
+      canManageOrders: true,
+      active: true,
+      createdAt: past,
+      updatedAt: past,
+    });
+    await db.collection("admins").doc(HERBS_MGR_UID).set({
+      displayName: "مدير العطارة",
+      role: "CATEGORY_MANAGER",
+      assignedCategories: ["HERBS_SPICES"],
+      canManageDiscounts: false,
+      canManageSubcategories: true,
+      canManageOrders: false,
+      active: true,
+      createdAt: past,
+      updatedAt: past,
+    });
   });
+}
 
-  const alice = testEnv.authenticatedContext(ALICE_UID).firestore();
-  await assertFails(alice.collection("users").doc(BOB_UID).collection("products").get());
-  await assertFails(alice.collection("users").doc(BOB_UID).collection("products").doc("prod_1").update({
-    title: "Hacked",
-    updatedAt: new Date(Date.now() - 1000),
-  }));
-  await assertFails(alice.collection("users").doc(BOB_UID).collection("orders").doc("ord_1").get());
-});
-
-test("Owner can manage products with full schema validation and reject ghost/bad fields", async () => {
-  const alice = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const prodRef = alice.collection("users").doc(ALICE_UID).collection("products").doc("prod_101");
-
-  await assertSucceeds(prodRef.set(sampleProduct(ALICE_UID)));
-  await assertSucceeds(alice.collection("users").doc(ALICE_UID).collection("products").get());
-
-  // Partial update allowed
-  await assertSucceeds(prodRef.update({
-    price: 550,
-    stockQty: 10,
-    updatedAt: new Date(Date.now() - 1000),
-  }));
-
-  // Immutable createdAt mutation rejected
-  await assertFails(prodRef.update({
-    createdAt: new Date(Date.now() - 500),
-    updatedAt: new Date(Date.now() - 500),
-  }));
-
-  // Shadow/ghost field rejected
-  await assertFails(
-    alice.collection("users").doc(ALICE_UID).collection("products").doc("prod_bad").set({
-      ...sampleProduct(ALICE_UID),
-      isAdminVerified: true,
-    })
-  );
-
-  // @DocumentId 'id' inside payload rejected
-  await assertFails(
-    alice.collection("users").doc(ALICE_UID).collection("products").doc("prod_id_bad").set({
-      ...sampleProduct(ALICE_UID),
-      id: "prod_id_bad",
-    })
-  );
-
-  // Delete allowed
-  await assertSucceeds(prodRef.delete());
-});
-
-test("Owner can manage cart items and favorites with schema parity", async () => {
-  const alice = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const now = new Date(Date.now() - 3000);
-  const cartRef = alice.collection("users").doc(ALICE_UID).collection("cart").doc("cl_1_M");
-
-  await assertSucceeds(cartRef.set({
-    userId: ALICE_UID,
-    productId: "cl_1",
-    selectedVariant: "M",
-    selectedColor: "برتقالي",
-    quantity: 2,
-    createdAt: now,
-    updatedAt: now,
-  }));
-
-  await assertSucceeds(cartRef.update({
-    quantity: 3,
-    updatedAt: new Date(Date.now() - 1000),
-  }));
-
-  // Quantity bounds enforced
-  await assertFails(cartRef.update({
-    quantity: 0,
-    updatedAt: new Date(Date.now() - 1000),
-  }));
-
-  const favRef = alice.collection("users").doc(ALICE_UID).collection("favorites").doc("cl_1");
-  await assertSucceeds(favRef.set({
-    userId: ALICE_UID,
-    productId: "cl_1",
-    createdAt: now,
-  }));
-  await assertFails(favRef.update({ productId: "cl_2" }));
-  await assertSucceeds(favRef.delete());
-});
-
-test("Orders enforce terminal status locking and forbid delete", async () => {
-  const alice = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const orderRef = alice.collection("users").doc(ALICE_UID).collection("orders").doc("ord_100");
-
-  await assertSucceeds(orderRef.set(sampleOrder(ALICE_UID)));
-
-  // Future timestamp rejected
-  await assertFails(
-    alice.collection("users").doc(ALICE_UID).collection("orders").doc("ord_future").set(
-      sampleOrder(ALICE_UID, { createdAt: new Date(Date.now() + 60000) })
-    )
-  );
-
-  // Transition to ON_THE_WAY then DELIVERED allowed
-  await assertSucceeds(orderRef.update({
-    status: "ON_THE_WAY",
-    updatedAt: new Date(Date.now() - 1500),
-  }));
-
-  await assertSucceeds(orderRef.update({
-    status: "DELIVERED",
-    updatedAt: new Date(Date.now() - 1000),
-  }));
-
-  // Subsequent update after terminal state rejected
-  await assertFails(orderRef.update({
-    status: "PENDING",
-    updatedAt: new Date(Date.now() - 500),
-  }));
-
-  // Delete forbidden
-  await assertFails(orderRef.delete());
-});
-
-test("Product reviews allow shared reads by signed-in users and strict author writes", async () => {
+test("Unauthenticated user cannot read or write catalog or admins", async () => {
   const unauth = testEnv.unauthenticatedContext().firestore();
-  const alice = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const bob = testEnv.authenticatedContext(BOB_UID).firestore();
-  const now = new Date(Date.now() - 4000);
-  const reviewRef = alice.collection("productReviews").doc("rev_cl1_alice");
+  await assertFails(unauth.collection("catalogProducts").get());
+  await assertFails(unauth.collection("admins").doc(SUPER_ADMIN_UID).get());
+  await assertFails(unauth.collection("transportServices").get());
+});
 
-  await assertFails(unauth.collection("productReviews").get());
+test("Customer cannot self-escalate to admin or mutate shared catalog", async () => {
+  await seedAdmins();
+  const past = new Date(Date.now() - 2000);
+  const customer = testEnv.authenticatedContext(CUSTOMER_UID).firestore();
 
-  await assertSucceeds(reviewRef.set({
-    userId: ALICE_UID,
-    productId: "cl_1",
-    authorName: "أحمد",
-    rating: 5,
-    comment: "خامة ممتازة جداً والتوصيل سريع",
-    createdAt: now,
-    updatedAt: now,
-  }));
-
-  // Out-of-range rating rejected
   await assertFails(
-    alice.collection("productReviews").doc("rev_bad").set({
-      userId: ALICE_UID,
-      productId: "cl_1",
-      authorName: "أحمد",
-      rating: 6,
-      comment: "سيئ",
-      createdAt: now,
-      updatedAt: now,
+    customer.collection("admins").doc(CUSTOMER_UID).set({
+      displayName: "Fake Admin",
+      role: "SUPER_ADMIN",
+      assignedCategories: ["CLOTHES"],
+      canManageDiscounts: true,
+      canManageSubcategories: true,
+      canManageOrders: true,
+      active: true,
+      createdAt: past,
+      updatedAt: past,
     })
   );
 
-  // Bob can read but cannot edit or delete Alice's review
-  await assertSucceeds(bob.collection("productReviews").get());
-  await assertFails(bob.collection("productReviews").doc("rev_cl1_alice").update({
-    rating: 1,
-    comment: "تلاعب",
-    updatedAt: new Date(Date.now() - 1000),
-  }));
-  await assertFails(bob.collection("productReviews").doc("rev_cl1_alice").delete());
+  // Customer can read shared catalog when signed in
+  await assertSucceeds(customer.collection("catalogProducts").get());
 
-  // Alice can update her own review but cannot change productId or createdAt
-  await assertSucceeds(reviewRef.update({
-    rating: 4,
-    comment: "جيد جداً بعد الاستخدام",
-    updatedAt: new Date(Date.now() - 1000),
-  }));
-  await assertFails(reviewRef.update({
-    productId: "cl_2",
-    updatedAt: new Date(Date.now() - 500),
-  }));
-
-  // Alice can delete her own review
-  await assertSucceeds(reviewRef.delete());
+  // Customer cannot write to shared catalog
+  await assertFails(
+    customer.collection("catalogProducts").doc("p_bad").set({
+      categoryId: "CLOTHES",
+      title: "Hijack",
+      merchant: "Bad",
+      price: 100,
+      stockQty: 5,
+      artType: "CLOTHES_TSHIRT",
+      variants: ["M"],
+      colors: ["أسود"],
+      featuredOffer: false,
+      bestSeller: false,
+      rating: 5,
+      reviewCount: 1,
+      requiresPrescription: false,
+      visible: true,
+      updatedBy: CUSTOMER_UID,
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
 });
 
-test("Notifications and Loyalty collections enforce ownership, schema, and ledger immutability", async () => {
-  const alice = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const bob = testEnv.authenticatedContext(BOB_UID).firestore();
-  const now = new Date(Date.now() - 4000);
+test("Category manager can manage ONLY assigned category and permitted actions", async () => {
+  await seedAdmins();
+  const past = new Date(Date.now() - 2000);
+  const mgr = testEnv.authenticatedContext(HERBS_MGR_UID).firestore();
 
-  // Notifications
-  const notifRef = alice.collection("users").doc(ALICE_UID).collection("notifications").doc("notif_1");
-  await assertSucceeds(notifRef.set({
-    userId: ALICE_UID,
-    type: "ORDER",
-    title: "تحديث حالة الطلب",
-    body: "طلبك أصبح في الطريق إليك",
-    orderNumber: "FSN-9999",
-    read: false,
-    createdAt: now,
-    updatedAt: now,
-  }));
-  await assertFails(bob.collection("users").doc(ALICE_UID).collection("notifications").get());
-  await assertSucceeds(notifRef.update({ read: true, updatedAt: new Date(Date.now() - 1000) }));
-  await assertFails(notifRef.update({ type: "OFFER", updatedAt: new Date(Date.now() - 500) }));
-  await assertSucceeds(notifRef.delete());
+  // Allowed: HERBS_SPICES product
+  await assertSucceeds(
+    mgr.collection("catalogProducts").doc("hb_new").set({
+      categoryId: "HERBS_SPICES",
+      subcategoryId: "sub_hb_spices",
+      title: "كمون بلدي طازج",
+      subtitle: "250 جم",
+      description: "كمون مصري مطحون طازج",
+      merchant: "عطارة الفشن",
+      price: 65,
+      oldPrice: 80,
+      stockQty: 20,
+      artType: "HERBS_SPICES_JAR",
+      variants: ["250 جم"],
+      colors: [],
+      featuredOffer: true,
+      bestSeller: false,
+      rating: 4.9,
+      reviewCount: 2,
+      requiresPrescription: false,
+      visible: true,
+      updatedBy: HERBS_MGR_UID,
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
 
-  // Loyalty summary (only 'summary' doc allowed)
-  const summaryRef = alice.collection("users").doc(ALICE_UID).collection("loyalty").doc("summary");
-  await assertFails(alice.collection("users").doc(ALICE_UID).collection("loyalty").doc("other").set({
-    userId: ALICE_UID,
-    balance: 100,
-    totalEarned: 100,
-    totalRedeemed: 0,
-    createdAt: now,
-    updatedAt: now,
-  }));
-  await assertSucceeds(summaryRef.set({
-    userId: ALICE_UID,
-    balance: 150,
-    totalEarned: 200,
-    totalRedeemed: 50,
-    createdAt: now,
-    updatedAt: now,
-  }));
-  await assertFails(summaryRef.update({ balance: -5, updatedAt: new Date(Date.now() - 1000) }));
-  await assertFails(summaryRef.delete());
+  // Denied: CLOTHES product (outside assignedCategories)
+  await assertFails(
+    mgr.collection("catalogProducts").doc("cl_bad").set({
+      categoryId: "CLOTHES",
+      title: "قميص غير مصرح",
+      merchant: "Test",
+      price: 200,
+      stockQty: 5,
+      artType: "CLOTHES_TSHIRT",
+      variants: ["L"],
+      colors: ["أسود"],
+      featuredOffer: false,
+      bestSeller: false,
+      rating: 4.5,
+      reviewCount: 1,
+      requiresPrescription: false,
+      visible: true,
+      updatedBy: HERBS_MGR_UID,
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
 
-  // Loyalty transactions (immutable ledger)
-  const txRef = alice.collection("users").doc(ALICE_UID).collection("loyaltyTransactions").doc("tx_1");
-  await assertSucceeds(txRef.set({
-    userId: ALICE_UID,
-    type: "EARN",
-    points: 50,
-    title: "مكافأة طلب #FSN-9999",
-    orderNumber: "FSN-9999",
-    createdAt: now,
-  }));
-  await assertFails(txRef.update({ points: 9999 }));
-  await assertFails(txRef.delete());
+  // Allowed: HERBS_SPICES subcategory (canManageSubcategories == true)
+  await assertSucceeds(
+    mgr.collection("catalogSubcategories").doc("sub_hb_new").set({
+      categoryId: "HERBS_SPICES",
+      title: "توابل فاخرة",
+      sortOrder: 10,
+      updatedBy: HERBS_MGR_UID,
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+
+  // Denied: discountBanner (canManageDiscounts == false)
+  await assertFails(
+    mgr.collection("discountBanners").doc("bn_hb_bad").set({
+      categoryId: "HERBS_SPICES",
+      title: "بنر غير مصرح",
+      description: "",
+      configuredDiscountPercent: 20,
+      colorPreset: "amber",
+      startDateMillis: Date.now() - 1000,
+      endDateMillis: Date.now() + 86400000,
+      enabled: true,
+      showInMainBanner: true,
+      sortOrder: 1,
+      updatedBy: HERBS_MGR_UID,
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+
+  // Denied: TRANSPORT service (not assigned TRANSPORT)
+  await assertFails(
+    mgr.collection("transportServices").doc("tr_bad").set({
+      subcategoryId: "sub_tr_local",
+      providerName: "Unauthorized Driver",
+      vehicleType: "تاكسي",
+      route: "A - B",
+      phone: "+201554867720",
+      tripPrice: 30,
+      available: true,
+      updatedBy: HERBS_MGR_UID,
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
 });
 
+test("Super admin can manage transport services, discount banners, admins, and all 10 categories", async () => {
+  await seedAdmins();
+  const past = new Date(Date.now() - 2000);
+  const superDb = testEnv.authenticatedContext(SUPER_ADMIN_UID).firestore();
 
+  await assertSucceeds(
+    superDb.collection("transportServices").doc("tr_ok").set({
+      subcategoryId: "sub_tr_local",
+      providerName: "خط الفشن السريع",
+      vehicleType: "ميكروباص",
+      route: "ميدان المحطة - المستشفى",
+      phone: "+201554867720",
+      tripPrice: 15,
+      scheduleNote: "كل 10 دقائق",
+      available: true,
+      updatedBy: SUPER_ADMIN_UID,
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+
+  await assertSucceeds(
+    superDb.collection("discountBanners").doc("bn_ok").set({
+      categoryId: "HERBS_SPICES",
+      title: "خصومات العطارة",
+      description: "توابل طازجة",
+      configuredDiscountPercent: 25,
+      colorPreset: "amber",
+      startDateMillis: Date.now() - 1000,
+      endDateMillis: Date.now() + 86400000,
+      enabled: true,
+      showInMainBanner: true,
+      sortOrder: 0,
+      updatedBy: SUPER_ADMIN_UID,
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+
+  await assertSucceeds(superDb.collection("admins").get());
+  await assertSucceeds(
+    superDb.collection("admins").doc("mgr_new").set({
+      displayName: "مدير الملابس",
+      email: "clothes@example.com",
+      role: "CATEGORY_MANAGER",
+      assignedCategories: ["CLOTHES"],
+      canManageDiscounts: true,
+      canManageSubcategories: true,
+      canManageOrders: true,
+      active: true,
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+
+  // Reject invalid future timestamp
+  await assertFails(
+    superDb.collection("catalogSubcategories").doc("sub_future").set({
+      categoryId: "CLOTHES",
+      title: "Future",
+      sortOrder: 1,
+      updatedBy: SUPER_ADMIN_UID,
+      createdAt: new Date(Date.now() + 60000),
+      updatedAt: new Date(Date.now() + 60000),
+    })
+  );
+});

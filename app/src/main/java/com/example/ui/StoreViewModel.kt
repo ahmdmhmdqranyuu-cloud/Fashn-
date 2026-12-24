@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.CatalogData
 import com.example.data.cloud.CloudCartItem
+import com.example.data.cloud.CloudCatalogRepository
 import com.example.data.cloud.CloudLoyaltySummary
 import com.example.data.cloud.CloudLoyaltyTransaction
 import com.example.data.cloud.CloudNotification
@@ -13,9 +14,15 @@ import com.example.data.cloud.LoyaltyRules
 import com.example.data.local.LocalStoreRepository
 import com.example.data.local.LocalUserProfileEntity
 import com.example.data.model.ActiveDiscountBanner
+import com.example.data.model.AdminRole
+import com.example.data.model.AdminSession
 import com.example.data.model.AppTab
 import com.example.data.model.CategoryId
+import com.example.data.model.CategoryManager
+import com.example.data.model.CloudSyncStatus
+import com.example.data.model.CustomerSummary
 import com.example.data.model.DiscountBannerItem
+import com.example.data.model.MerchantSummary
 import com.example.data.model.OverlayScreen
 import com.example.data.model.Product
 import com.example.data.model.ProductArtType
@@ -43,6 +50,18 @@ data class InstantAlertEvent(
     val body: String
 )
 
+data class BackNavigationState(
+    val showAdminPasswordDialog: Boolean,
+    val showFilterSheet: Boolean,
+    val overlayCount: Int,
+    val currentOverlay: OverlayScreen?,
+    val selectedTab: AppTab,
+    val selectedCategory: CategoryId?,
+    val selectedSubcategoryId: String?,
+    val offersOnlyFilter: Boolean,
+    val searchQuery: String
+)
+
 private data class StoreDataSnapshot(
     val allManagedProducts: List<Product>,
     val cart: List<CloudCartItem>,
@@ -61,7 +80,8 @@ private data class EngagementSnapshot(
 private data class Phase1Snapshot(
     val subcategories: List<StoreSubcategory>,
     val discountBanners: List<DiscountBannerItem>,
-    val transportServices: List<TransportService>
+    val transportServices: List<TransportService>,
+    val categoryManagers: List<CategoryManager>
 )
 
 data class CartEntry(
@@ -115,7 +135,12 @@ data class StoreUiState(
     val subcategories: List<StoreSubcategory> = emptyList(),
     val discountBanners: List<DiscountBannerItem> = emptyList(),
     val activeDiscountBanners: List<ActiveDiscountBanner> = emptyList(),
-    val transportServices: List<TransportService> = emptyList()
+    val transportServices: List<TransportService> = emptyList(),
+    val categoryManagers: List<CategoryManager> = emptyList(),
+    val adminSession: AdminSession? = null,
+    val cloudSyncStatus: CloudSyncStatus = CloudSyncStatus.Offline,
+    val merchantSummaries: List<MerchantSummary> = emptyList(),
+    val customerSummaries: List<CustomerSummary> = emptyList()
 ) {
     val currentOverlay: OverlayScreen? get() = overlayStack.lastOrNull()
     val cartItemCount: Int get() = cartEntries.sumOf { it.quantity }
@@ -254,7 +279,9 @@ private data class LocalUiState(
     val deliveryNotes: String = "",
     val paymentMethod: String = "الدفع عند الاستلام",
     val notifications: List<StoreNotification> = CatalogData.initialNotifications,
-    val isSubmitting: Boolean = false
+    val isSubmitting: Boolean = false,
+    val adminSession: AdminSession? = null,
+    val cloudSyncStatus: CloudSyncStatus = CloudSyncStatus.Offline
 )
 
 class StoreViewModel(
@@ -291,9 +318,10 @@ class StoreViewModel(
     private val phase1Flow = combine(
         repository.observeSubcategories(),
         repository.observeDiscountBanners(),
-        repository.observeTransportServices()
-    ) { subcategories, banners, transport ->
-        Phase1Snapshot(subcategories, banners, transport)
+        repository.observeTransportServices(),
+        repository.observeCategoryManagers()
+    ) { subcategories, banners, transport, managers ->
+        Phase1Snapshot(subcategories, banners, transport, managers)
     }
 
     val uiState: StateFlow<StoreUiState> = combine(
@@ -330,6 +358,12 @@ class StoreViewModel(
             banners = p1.discountBanners,
             categories = CatalogData.categories,
             visibleProducts = visibleOnly
+        )
+
+        val merchantSummaries = computeMerchantSummaries(managedWithRatings)
+        val customerSummaries = computeCustomerSummaries(
+            orders = snap.orders,
+            loyaltyBalance = eng.loyaltySummary.balance
         )
 
         StoreUiState(
@@ -374,7 +408,12 @@ class StoreViewModel(
             subcategories = p1.subcategories,
             discountBanners = p1.discountBanners,
             activeDiscountBanners = activeBanners,
-            transportServices = p1.transportServices
+            transportServices = p1.transportServices,
+            categoryManagers = p1.categoryManagers,
+            adminSession = local.adminSession,
+            cloudSyncStatus = local.cloudSyncStatus,
+            merchantSummaries = merchantSummaries,
+            customerSummaries = customerSummaries
         )
     }.stateIn(
         scope = viewModelScope,
@@ -464,15 +503,63 @@ class StoreViewModel(
             localState.value = localState.value.copy(
                 showAdminPasswordDialog = false,
                 adminPasswordError = null,
+                adminSession = AdminSession.superAdmin(),
                 overlayStack = localState.value.overlayStack + OverlayScreen.ProductManagement
             )
             true
         } else {
             localState.value = localState.value.copy(
-                adminPasswordError = "كلمة المرور غير صحيحة"
+                adminPasswordError = "كلمة المرور أو رمز المدير غير صحيح"
             )
             false
         }
+    }
+
+    /**
+     * Checks Super Admin password hash first, then active Category Manager hashed access codes.
+     * Supports RBAC login without exposing any plaintext passwords in source or UI.
+     */
+    fun submitAdminOrManagerPassword(input: String, onResult: (Boolean) -> Unit = {}) {
+        val trimmed = input.trim()
+        if (AdminAuthHelper.verifyPassword(trimmed)) {
+            localState.value = localState.value.copy(
+                showAdminPasswordDialog = false,
+                adminPasswordError = null,
+                adminSession = AdminSession.superAdmin(),
+                overlayStack = localState.value.overlayStack + OverlayScreen.ProductManagement
+            )
+            _toastMessage.tryEmit("مرحباً بك — دخول بصلاحية المدير العام")
+            onResult(true)
+            return
+        }
+        viewModelScope.launch {
+            val matchedManager = repository.findActiveManagerByAccessCode(trimmed)
+            if (matchedManager != null) {
+                val session = AdminSession.fromManager(matchedManager)
+                localState.value = localState.value.copy(
+                    showAdminPasswordDialog = false,
+                    adminPasswordError = null,
+                    adminSession = session,
+                    overlayStack = localState.value.overlayStack + OverlayScreen.ProductManagement
+                )
+                _toastMessage.tryEmit("مرحباً ${matchedManager.displayName} (${matchedManager.role.labelAr})")
+                onResult(true)
+            } else {
+                localState.value = localState.value.copy(
+                    adminPasswordError = "كلمة المرور غير صحيحة أو الحساب معطّل"
+                )
+                onResult(false)
+            }
+        }
+    }
+
+    fun logoutAdminSession() {
+        val stack = localState.value.overlayStack.filterNot { it == OverlayScreen.ProductManagement }
+        localState.value = localState.value.copy(
+            adminSession = null,
+            overlayStack = stack
+        )
+        _toastMessage.tryEmit("تم تسجيل الخروج من لوحة الإدارة")
     }
 
     // Navigation
@@ -569,7 +656,69 @@ class StoreViewModel(
     fun popOverlay() {
         val stack = localState.value.overlayStack
         if (stack.isNotEmpty()) {
-            localState.value = localState.value.copy(overlayStack = stack.dropLast(1))
+            val popped = stack.last()
+            localState.value = localState.value.copy(
+                overlayStack = stack.dropLast(1),
+                adminSession = if (popped == OverlayScreen.ProductManagement) null else localState.value.adminSession
+            )
+        }
+    }
+
+    fun currentBackState(): BackNavigationState {
+        val cur = localState.value
+        return BackNavigationState(
+            showAdminPasswordDialog = cur.showAdminPasswordDialog,
+            showFilterSheet = cur.showFilterSheet,
+            overlayCount = cur.overlayStack.size,
+            currentOverlay = cur.overlayStack.lastOrNull(),
+            selectedTab = cur.selectedTab,
+            selectedCategory = cur.selectedCategory,
+            selectedSubcategoryId = cur.selectedSubcategoryId,
+            offersOnlyFilter = cur.offersOnlyFilter,
+            searchQuery = cur.searchQuery
+        )
+    }
+
+    /**
+     * Deterministic Android Back button navigation hierarchy.
+     * Returns true if the event was consumed inside the app, false if the system should exit.
+     */
+    fun handleSystemBack(): Boolean {
+        val cur = localState.value
+        return when {
+            cur.showAdminPasswordDialog -> {
+                dismissAdminPasswordDialog()
+                true
+            }
+            cur.showFilterSheet -> {
+                toggleFilterSheet(false)
+                true
+            }
+            cur.overlayStack.isNotEmpty() -> {
+                popOverlay()
+                true
+            }
+            cur.selectedTab == AppTab.CATEGORIES && cur.selectedSubcategoryId != null -> {
+                localState.value = cur.copy(selectedSubcategoryId = null)
+                true
+            }
+            cur.selectedTab == AppTab.CATEGORIES && cur.selectedCategory != null -> {
+                localState.value = cur.copy(selectedCategory = null)
+                true
+            }
+            cur.selectedTab == AppTab.CATEGORIES && (cur.offersOnlyFilter || cur.searchQuery.isNotBlank()) -> {
+                localState.value = cur.copy(offersOnlyFilter = false, searchQuery = "")
+                true
+            }
+            cur.selectedTab != AppTab.HOME -> {
+                localState.value = cur.copy(selectedTab = AppTab.HOME)
+                true
+            }
+            cur.searchQuery.isNotBlank() || cur.offersOnlyFilter -> {
+                localState.value = cur.copy(searchQuery = "", offersOnlyFilter = false)
+                true
+            }
+            else -> false
         }
     }
 
@@ -946,7 +1095,15 @@ class StoreViewModel(
         }
     }
 
-    // Hidden Admin Product CRUD (persisted in Room, updates storefront live!)
+    // Hidden Admin Product CRUD (RBAC-guarded, persisted in Room, updates storefront live!)
+    private fun currentSessionOrError(): AdminSession? {
+        val session = localState.value.adminSession
+        if (session == null) {
+            _toastMessage.tryEmit("يرجى تسجيل الدخول إلى لوحة الإدارة أولاً")
+        }
+        return session
+    }
+
     fun saveProduct(
         productId: String?,
         categoryId: CategoryId,
@@ -968,6 +1125,11 @@ class StoreViewModel(
         requiresPrescription: Boolean = false,
         onSaved: () -> Unit
     ) {
+        val session = currentSessionOrError() ?: return
+        if (!session.canAccessCategory(categoryId)) {
+            _toastMessage.tryEmit("ليست لديك صلاحية إدارة هذا القسم")
+            return
+        }
         viewModelScope.launch {
             localState.value = localState.value.copy(isSubmitting = true)
             repository.upsertProduct(
@@ -997,6 +1159,11 @@ class StoreViewModel(
     }
 
     fun toggleProductVisibility(product: Product, visible: Boolean) {
+        val session = currentSessionOrError() ?: return
+        if (!session.canAccessCategory(product.categoryId)) {
+            _toastMessage.tryEmit("ليست لديك صلاحية تعديل هذا القسم")
+            return
+        }
         viewModelScope.launch {
             repository.toggleProductVisibility(product, visible)
             _toastMessage.tryEmit(if (visible) "تم إظهار \"${product.title}\" للعملاء" else "تم إخفاء \"${product.title}\" عن العملاء")
@@ -1004,6 +1171,12 @@ class StoreViewModel(
     }
 
     fun deleteProduct(productId: String) {
+        val session = currentSessionOrError() ?: return
+        val target = uiState.value.managedProducts.firstOrNull { it.id == productId }
+        if (target != null && !session.canAccessCategory(target.categoryId)) {
+            _toastMessage.tryEmit("ليست لديك صلاحية حذف منتجات هذا القسم")
+            return
+        }
         viewModelScope.launch {
             repository.deleteProduct(productId)
             _toastMessage.tryEmit("تم حذف المنتج نهائياً من المتجر")
@@ -1018,6 +1191,11 @@ class StoreViewModel(
         sortOrder: Int,
         onSaved: () -> Unit = {}
     ) {
+        val session = currentSessionOrError() ?: return
+        if (!session.canManageSubcategories || !session.canAccessCategory(categoryId)) {
+            _toastMessage.tryEmit("ليست لديك صلاحية تعديل الأقسام الفرعية لهذا القسم")
+            return
+        }
         viewModelScope.launch {
             repository.upsertSubcategory(id, categoryId, title, sortOrder)
             _toastMessage.tryEmit(if (id == null) "تمت إضافة القسم الفرعي بنجاح" else "تم تحديث القسم الفرعي")
@@ -1026,6 +1204,12 @@ class StoreViewModel(
     }
 
     fun deleteSubcategory(id: String) {
+        val session = currentSessionOrError() ?: return
+        val target = uiState.value.subcategories.firstOrNull { it.id == id }
+        if (!session.canManageSubcategories || (target != null && !session.canAccessCategory(target.categoryId))) {
+            _toastMessage.tryEmit("ليست لديك صلاحية حذف هذا القسم الفرعي")
+            return
+        }
         viewModelScope.launch {
             repository.deleteSubcategory(id)
             if (localState.value.selectedSubcategoryId == id) {
@@ -1037,6 +1221,11 @@ class StoreViewModel(
 
     // Admin Discount Banners CRUD
     fun saveDiscountBanner(banner: DiscountBannerItem, onSaved: () -> Unit = {}) {
+        val session = currentSessionOrError() ?: return
+        if (!session.canManageDiscounts || !session.canAccessCategory(banner.categoryId)) {
+            _toastMessage.tryEmit("ليست لديك صلاحية إدارة خصومات هذا القسم")
+            return
+        }
         viewModelScope.launch {
             repository.upsertDiscountBanner(banner)
             _toastMessage.tryEmit("تم حفظ بطاقة الخصم وتحديث البنر الرئيسي")
@@ -1045,6 +1234,12 @@ class StoreViewModel(
     }
 
     fun deleteDiscountBanner(id: String) {
+        val session = currentSessionOrError() ?: return
+        val target = uiState.value.discountBanners.firstOrNull { it.id == id }
+        if (!session.canManageDiscounts || (target != null && !session.canAccessCategory(target.categoryId))) {
+            _toastMessage.tryEmit("ليست لديك صلاحية حذف بطاقة الخصم")
+            return
+        }
         viewModelScope.launch {
             repository.deleteDiscountBanner(id)
             _toastMessage.tryEmit("تم حذف بطاقة الخصم")
@@ -1052,6 +1247,11 @@ class StoreViewModel(
     }
 
     fun reorderDiscountBanners(first: DiscountBannerItem, second: DiscountBannerItem) {
+        val session = currentSessionOrError() ?: return
+        if (!session.canManageDiscounts) {
+            _toastMessage.tryEmit("ليست لديك صلاحية إعادة ترتيب الخصومات")
+            return
+        }
         viewModelScope.launch {
             repository.swapDiscountBannerOrders(first, second)
         }
@@ -1059,6 +1259,11 @@ class StoreViewModel(
 
     // Admin Transport Services CRUD
     fun saveTransportService(service: TransportService, onSaved: () -> Unit = {}) {
+        val session = currentSessionOrError() ?: return
+        if (!session.canManageTransport()) {
+            _toastMessage.tryEmit("ليست لديك صلاحية إدارة خدمات المواصلات")
+            return
+        }
         viewModelScope.launch {
             repository.upsertTransportService(service)
             _toastMessage.tryEmit("تم حفظ خدمة المواصلات وتحديث القسم")
@@ -1067,9 +1272,163 @@ class StoreViewModel(
     }
 
     fun deleteTransportService(id: String) {
+        val session = currentSessionOrError() ?: return
+        if (!session.canManageTransport()) {
+            _toastMessage.tryEmit("ليست لديك صلاحية حذف خدمات المواصلات")
+            return
+        }
         viewModelScope.launch {
             repository.deleteTransportService(id)
             _toastMessage.tryEmit("تم حذف خدمة المواصلات")
         }
     }
+
+    // Category Managers RBAC CRUD (Super Admin only)
+    fun saveCategoryManager(
+        manager: CategoryManager,
+        rawAccessCode: String? = null,
+        onSaved: () -> Unit = {}
+    ) {
+        val session = currentSessionOrError() ?: return
+        if (!session.canManageAdmins) {
+            _toastMessage.tryEmit("إدارة المديرين متاحة للمدير العام فقط")
+            return
+        }
+        viewModelScope.launch {
+            repository.upsertCategoryManager(manager, rawAccessCode)
+            _toastMessage.tryEmit("تم حفظ صلاحيات المدير بنجاح")
+            onSaved()
+        }
+    }
+
+    fun deleteCategoryManager(id: String) {
+        val session = currentSessionOrError() ?: return
+        if (!session.canManageAdmins) {
+            _toastMessage.tryEmit("حذف المديرين متاح للمدير العام فقط")
+            return
+        }
+        viewModelScope.launch {
+            repository.deleteCategoryManager(id)
+            _toastMessage.tryEmit("تم حذف المدير من النظام")
+        }
+    }
+
+    fun markCloudAdminAuthenticated(authenticated: Boolean) {
+        val session = localState.value.adminSession ?: return
+        localState.value = localState.value.copy(
+            adminSession = session.copy(isCloudAuthenticated = authenticated),
+            cloudSyncStatus = if (authenticated) {
+                CloudSyncStatus.Synced(System.currentTimeMillis(), "متصل بالسحابة وجاهز للمزامنة")
+            } else {
+                CloudSyncStatus.Offline
+            }
+        )
+    }
+
+    /**
+     * Pushes the local Room catalog snapshot (scoped to current AdminSession RBAC)
+     * up to the shared Firestore catalog collections.
+     */
+    fun syncWithCloud(cloudRepository: CloudCatalogRepository) {
+        val session = currentSessionOrError() ?: return
+        if (cloudRepository.currentUserUid() == null) {
+            val msg = "يرجى تسجيل الدخول بحساب Google داخل تبويب المديرين والمزامنة أولاً"
+            localState.value = localState.value.copy(cloudSyncStatus = CloudSyncStatus.Error(msg))
+            _toastMessage.tryEmit(msg)
+            return
+        }
+        viewModelScope.launch {
+            localState.value = localState.value.copy(
+                cloudSyncStatus = CloudSyncStatus.Syncing("جارٍ مزامنة بيانات المتجر مع السحابة...")
+            )
+            var okCount = 0
+            var failCount = 0
+
+            val products = repository.getAllManagedProductsOnce().filter { session.canAccessCategory(it.categoryId) }
+            products.forEach { prod ->
+                if (cloudRepository.upsertCatalogProduct(prod).isSuccess) okCount++ else failCount++
+            }
+            if (session.canManageSubcategories) {
+                repository.getAllSubcategoriesOnce()
+                    .filter { session.canAccessCategory(it.categoryId) }
+                    .forEach { sub ->
+                        if (cloudRepository.upsertSubcategory(sub).isSuccess) okCount++ else failCount++
+                    }
+            }
+            if (session.canManageDiscounts) {
+                repository.getAllDiscountBannersOnce()
+                    .filter { session.canAccessCategory(it.categoryId) }
+                    .forEach { banner ->
+                        if (cloudRepository.upsertDiscountBanner(banner).isSuccess) okCount++ else failCount++
+                    }
+            }
+            if (session.canManageTransport()) {
+                repository.getAllTransportServicesOnce().forEach { svc ->
+                    if (cloudRepository.upsertTransportService(svc).isSuccess) okCount++ else failCount++
+                }
+            }
+            if (session.canManageAdmins) {
+                repository.getAllManagersOnce()
+                    .filter { it.cloudLinked && it.id.isNotBlank() }
+                    .forEach { mgr ->
+                        if (cloudRepository.upsertAdminAccount(mgr).isSuccess) okCount++ else failCount++
+                    }
+            }
+
+            if (failCount == 0) {
+                val msg = "تمت مزامنة $okCount عنصراً مع Firestore بنجاح"
+                localState.value = localState.value.copy(
+                    cloudSyncStatus = CloudSyncStatus.Synced(System.currentTimeMillis(), msg)
+                )
+                _toastMessage.tryEmit(msg)
+            } else {
+                val msg = "تمت مزامنة $okCount عنصراً وتعذّر رفع $failCount (تحقق من صلاحيات حساب Google)"
+                localState.value = localState.value.copy(
+                    cloudSyncStatus = CloudSyncStatus.Error(msg)
+                )
+                _toastMessage.tryEmit(msg)
+            }
+        }
+    }
 }
+
+fun computeMerchantSummaries(products: List<Product>): List<MerchantSummary> =
+    products
+        .groupBy { it.merchant.trim().ifEmpty { "متجر الفشن" } }
+        .map { (name, items) ->
+            MerchantSummary(
+                name = name,
+                productCount = items.size,
+                visibleCount = items.count { it.isVisible },
+                hiddenCount = items.count { !it.isVisible },
+                categories = items.map { it.categoryId }.distinct(),
+                avgRating = if (items.isNotEmpty()) {
+                    ((items.map { it.rating }.average()) * 10.0).roundToInt() / 10.0
+                } else 0.0,
+                totalStock = items.sumOf { it.stockQty }
+            )
+        }
+        .sortedByDescending { it.productCount }
+
+fun computeCustomerSummaries(
+    orders: List<CloudOrder>,
+    loyaltyBalance: Long
+): List<CustomerSummary> =
+    orders
+        .groupBy { order ->
+            val phone = order.customerPhone.trim()
+            if (phone.isNotBlank()) phone else order.customerName.trim().ifEmpty { "عميل" }
+        }
+        .map { (_, group) ->
+            val latest = group.maxByOrNull { it.createdAt?.toDate()?.time ?: 0L } ?: group.first()
+            CustomerSummary(
+                name = latest.customerName.ifBlank { "عميل متجر الفشن" },
+                phone = latest.customerPhone,
+                address = latest.deliveryAddress,
+                orderCount = group.size,
+                totalSpent = group.sumOf { it.totalAmount },
+                lastOrderAtMillis = latest.createdAt?.toDate()?.time ?: 0L,
+                loyaltyPoints = loyaltyBalance
+            )
+        }
+        .sortedByDescending { it.totalSpent }

@@ -8,14 +8,18 @@ import com.example.data.cloud.CloudLoyaltyTransaction
 import com.example.data.cloud.CloudNotification
 import com.example.data.cloud.CloudOrder
 import com.example.data.cloud.CloudProductReview
+import com.example.data.model.AdminRole
 import com.example.data.model.CategoryId
+import com.example.data.model.CategoryManager
 import com.example.data.model.DiscountBannerItem
 import com.example.data.model.Product
 import com.example.data.model.ProductArtType
 import com.example.data.model.StoreSubcategory
 import com.example.data.model.TransportService
+import com.example.util.AdminAuthHelper
 import com.google.firebase.Timestamp
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.util.Date
 import java.util.UUID
@@ -558,6 +562,87 @@ class LocalStoreRepository(private val dao: LocalStoreDao) {
         } else {
             dao.hardDeleteTransportService(id)
         }
+    }
+
+    // Category Managers (RBAC)
+    fun observeCategoryManagers(): Flow<List<CategoryManager>> =
+        dao.observeCategoryManagers().map { list -> list.map { it.toDomain() } }
+
+    suspend fun upsertCategoryManager(
+        manager: CategoryManager,
+        rawAccessCode: String? = null
+    ): String {
+        val cleanId = manager.id.takeIf { it.isNotBlank() } ?: "mgr_${UUID.randomUUID().toString().take(8)}"
+        val existing = dao.getCategoryManager(cleanId)
+        val computedHash = when {
+            !rawAccessCode.isNullOrBlank() -> AdminAuthHelper.hashSecret(rawAccessCode)
+            manager.accessCodeHash.isNotBlank() -> manager.accessCodeHash
+            else -> existing?.accessCodeHash.orEmpty()
+        }
+        dao.upsertCategoryManager(
+            CategoryManagerEntity(
+                id = cleanId,
+                displayName = manager.displayName.trim(),
+                email = manager.email.trim().lowercase(),
+                role = manager.role.name,
+                assignedCategoriesCsv = manager.assignedCategories.joinToString(CSV_SEP) { it.name },
+                canManageDiscounts = manager.canManageDiscounts,
+                canManageSubcategories = manager.canManageSubcategories,
+                canManageOrders = manager.canManageOrders,
+                isActive = manager.isActive,
+                accessCodeHash = computedHash,
+                cloudLinked = manager.cloudLinked,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+        return cleanId
+    }
+
+    suspend fun deleteCategoryManager(id: String) {
+        dao.deleteCategoryManager(id)
+    }
+
+    suspend fun findActiveManagerByAccessCode(input: String): CategoryManager? {
+        if (input.isBlank()) return null
+        return dao.getAllCategoryManagersOnce()
+            .firstOrNull { it.isActive && AdminAuthHelper.verifyHash(input, it.accessCodeHash) }
+            ?.toDomain()
+    }
+
+    suspend fun getAllManagedProductsOnce(): List<Product> =
+        observeAllManagedAndCatalogProducts().first()
+
+    suspend fun getAllSubcategoriesOnce(): List<StoreSubcategory> =
+        observeSubcategories().first()
+
+    suspend fun getAllDiscountBannersOnce(): List<DiscountBannerItem> =
+        observeDiscountBanners().first()
+
+    suspend fun getAllTransportServicesOnce(): List<TransportService> =
+        observeTransportServices().first()
+
+    suspend fun getAllManagersOnce(): List<CategoryManager> =
+        observeCategoryManagers().first()
+
+    private fun CategoryManagerEntity.toDomain(): CategoryManager {
+        val cats = assignedCategoriesCsv
+            .split(CSV_SEP)
+            .mapNotNull { raw -> CategoryId.entries.firstOrNull { it.name == raw.trim() } }
+            .toSet()
+        return CategoryManager(
+            id = id,
+            displayName = displayName,
+            email = email,
+            role = AdminRole.fromKey(role),
+            assignedCategories = cats,
+            canManageDiscounts = canManageDiscounts,
+            canManageSubcategories = canManageSubcategories,
+            canManageOrders = canManageOrders,
+            isActive = isActive,
+            accessCodeHash = accessCodeHash,
+            cloudLinked = cloudLinked,
+            updatedAt = updatedAt
+        )
     }
 
     companion object {

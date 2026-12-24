@@ -30,18 +30,76 @@ service cloud.firestore {
     }
 
     function isValidCategoryId(cat) {
-      return cat in ['PHARMACY', 'FOOD', 'CLOTHES', 'MOBILE_ACCESSORIES', 'HOME_APPLIANCES', 'PERFUMES'];
+      return cat in [
+        'PHARMACY',
+        'FOOD',
+        'CLOTHES',
+        'MOBILE_ACCESSORIES',
+        'HOME_APPLIANCES',
+        'PERFUMES',
+        'DETERGENTS',
+        'COSMETICS',
+        'HERBS_SPICES',
+        'TRANSPORT'
+      ];
     }
 
     function isValidOrderStatus(status) {
-      return status in ['PENDING', 'PREPARING', 'ON_THE_WAY', 'DELIVERED', 'CANCELLED'];
+      return status in ['AWAITING_WHATSAPP', 'PENDING', 'PREPARING', 'ON_THE_WAY', 'DELIVERED', 'CANCELLED'];
     }
 
     function isValidStringList(val, maxSize) {
       return val is list && val.size() <= maxSize && (val.size() == 0 || val[0] is string);
     }
 
+    // RBAC Helpers backed by /admins/{uid}
+    function adminDocPath() {
+      return /databases/$(database)/documents/admins/$(request.auth.uid);
+    }
+
+    function hasActiveAdminDoc() {
+      return isSignedIn() && exists(adminDocPath()) && get(adminDocPath()).data.active == true;
+    }
+
+    function isSuperAdmin() {
+      return hasActiveAdminDoc() && get(adminDocPath()).data.role == 'SUPER_ADMIN';
+    }
+
+    function canManageCategory(cat) {
+      return isSuperAdmin() || (
+        hasActiveAdminDoc() &&
+        cat in get(adminDocPath()).data.assignedCategories
+      );
+    }
+
+    function canManageCategorySubcategories(cat) {
+      return isSuperAdmin() || (
+        canManageCategory(cat) &&
+        get(adminDocPath()).data.canManageSubcategories == true
+      );
+    }
+
+    function canManageCategoryDiscounts(cat) {
+      return isSuperAdmin() || (
+        canManageCategory(cat) &&
+        get(adminDocPath()).data.canManageDiscounts == true
+      );
+    }
+
     // Validation Blueprints
+    function isValidAdminAccount(data) {
+      return data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+        data.role is string && data.role in ['SUPER_ADMIN', 'CATEGORY_MANAGER'] &&
+        data.assignedCategories is list && data.assignedCategories.size() <= 10 &&
+        data.canManageDiscounts is bool &&
+        data.canManageSubcategories is bool &&
+        data.canManageOrders is bool &&
+        data.active is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
     function isValidUserProfile(data, userId) {
       return data.userId is string && data.userId == userId &&
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
@@ -57,6 +115,9 @@ service cloud.firestore {
         data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
         (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 180)) &&
         (!('description' in data) || (data.description is string && data.description.size() <= 1200)) &&
+        (!('subcategoryId' in data) || (data.subcategoryId is string && data.subcategoryId.size() <= 128)) &&
+        (!('requiresPrescription' in data) || data.requiresPrescription is bool) &&
+        (!('visible' in data) || data.visible is bool) &&
         data.merchant is string && data.merchant.size() >= 1 && data.merchant.size() <= 120 &&
         data.price is number && data.price > 0 && data.price <= 1000000 &&
         (!('oldPrice' in data) || (data.oldPrice is number && data.oldPrice > 0 && data.oldPrice <= 1000000)) &&
@@ -68,6 +129,68 @@ service cloud.firestore {
         data.bestSeller is bool &&
         data.rating is number && data.rating >= 0 && data.rating <= 5 &&
         data.reviewCount is int && data.reviewCount >= 0 && data.reviewCount <= 1000000 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCatalogProduct(data) {
+      return data.categoryId is string && isValidCategoryId(data.categoryId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 180)) &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 1200)) &&
+        (!('subcategoryId' in data) || (data.subcategoryId is string && data.subcategoryId.size() <= 128)) &&
+        data.requiresPrescription is bool &&
+        data.visible is bool &&
+        data.merchant is string && data.merchant.size() >= 1 && data.merchant.size() <= 120 &&
+        data.price is number && data.price > 0 && data.price <= 1000000 &&
+        (!('oldPrice' in data) || (data.oldPrice is number && data.oldPrice > 0 && data.oldPrice <= 1000000)) &&
+        data.stockQty is int && data.stockQty >= 0 && data.stockQty <= 100000 &&
+        data.artType is string && data.artType.size() >= 1 && data.artType.size() <= 60 &&
+        isValidStringList(data.variants, 20) &&
+        isValidStringList(data.colors, 15) &&
+        data.featuredOffer is bool &&
+        data.bestSeller is bool &&
+        data.rating is number && data.rating >= 0 && data.rating <= 5 &&
+        data.reviewCount is int && data.reviewCount >= 0 && data.reviewCount <= 1000000 &&
+        data.updatedBy is string && data.updatedBy == request.auth.uid &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCatalogSubcategory(data) {
+      return data.categoryId is string && isValidCategoryId(data.categoryId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+        data.updatedBy is string && data.updatedBy == request.auth.uid &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidDiscountBanner(data) {
+      return data.categoryId is string && isValidCategoryId(data.categoryId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 240)) &&
+        data.configuredDiscountPercent is int && data.configuredDiscountPercent >= 0 && data.configuredDiscountPercent <= 95 &&
+        data.colorPreset is string && data.colorPreset.size() >= 1 && data.colorPreset.size() <= 40 &&
+        data.startDateMillis is int && data.endDateMillis is int && data.endDateMillis >= data.startDateMillis &&
+        data.enabled is bool &&
+        data.showInMainBanner is bool &&
+        data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+        data.updatedBy is string && data.updatedBy == request.auth.uid &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTransportService(data) {
+      return data.subcategoryId is string && data.subcategoryId.size() >= 1 && data.subcategoryId.size() <= 128 &&
+        data.providerName is string && data.providerName.size() >= 1 && data.providerName.size() <= 120 &&
+        data.vehicleType is string && data.vehicleType.size() >= 1 && data.vehicleType.size() <= 80 &&
+        data.route is string && data.route.size() >= 1 && data.route.size() <= 200 &&
+        data.phone is string && data.phone.size() >= 4 && data.phone.size() <= 30 &&
+        data.tripPrice is number && data.tripPrice >= 0 && data.tripPrice <= 100000 &&
+        (!('scheduleNote' in data) || (data.scheduleNote is string && data.scheduleNote.size() <= 200)) &&
+        data.available is bool &&
+        data.updatedBy is string && data.updatedBy == request.auth.uid &&
         data.createdAt is timestamp && data.createdAt <= request.time &&
         data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -150,6 +273,173 @@ service cloud.firestore {
         data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
+    // 0. RBAC Admin Accounts Directory (zero self-escalation)
+    match /admins/{adminUid} {
+      allow get: if (isOwner(adminUid) || isSuperAdmin()) && isValidId(adminUid);
+      allow list: if isSuperAdmin();
+
+      allow create: if isSuperAdmin() &&
+        isValidId(adminUid) &&
+        incoming().keys().hasAll([
+          'displayName', 'role', 'assignedCategories',
+          'canManageDiscounts', 'canManageSubcategories', 'canManageOrders',
+          'active', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'displayName', 'email', 'role', 'assignedCategories',
+          'canManageDiscounts', 'canManageSubcategories', 'canManageOrders',
+          'active', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidAdminAccount(incoming());
+
+      allow update: if isSuperAdmin() &&
+        isValidId(adminUid) &&
+        isValidAdminAccount(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'email', 'role', 'assignedCategories',
+          'canManageDiscounts', 'canManageSubcategories', 'canManageOrders',
+          'active', 'updatedAt'
+        ]);
+
+      allow delete: if isSuperAdmin() && isValidId(adminUid) && adminUid != request.auth.uid;
+    }
+
+    // Shared Multi-User Catalog Products (RBAC-enforced writes)
+    match /catalogProducts/{productId} {
+      allow get: if isSignedIn() && isValidId(productId);
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+        isValidId(productId) &&
+        canManageCategory(incoming().categoryId) &&
+        incoming().keys().hasAll([
+          'categoryId', 'title', 'merchant', 'price', 'stockQty',
+          'artType', 'variants', 'colors', 'featuredOffer', 'bestSeller',
+          'rating', 'reviewCount', 'requiresPrescription', 'visible',
+          'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'categoryId', 'subcategoryId', 'title', 'subtitle', 'description',
+          'merchant', 'price', 'oldPrice', 'stockQty', 'artType', 'variants',
+          'colors', 'featuredOffer', 'bestSeller', 'rating', 'reviewCount',
+          'requiresPrescription', 'visible', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidCatalogProduct(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(productId) &&
+        canManageCategory(existing().categoryId) &&
+        canManageCategory(incoming().categoryId) &&
+        isValidCatalogProduct(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'categoryId', 'subcategoryId', 'title', 'subtitle', 'description',
+          'merchant', 'price', 'oldPrice', 'stockQty', 'artType', 'variants',
+          'colors', 'featuredOffer', 'bestSeller', 'requiresPrescription',
+          'visible', 'updatedBy', 'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn() &&
+        isValidId(productId) &&
+        canManageCategory(existing().categoryId);
+    }
+
+    // Shared Catalog Subcategories (RBAC-enforced writes)
+    match /catalogSubcategories/{subcategoryId} {
+      allow get: if isSignedIn() && isValidId(subcategoryId);
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+        isValidId(subcategoryId) &&
+        canManageCategorySubcategories(incoming().categoryId) &&
+        incoming().keys().hasAll(['categoryId', 'title', 'sortOrder', 'updatedBy', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['categoryId', 'title', 'sortOrder', 'updatedBy', 'createdAt', 'updatedAt']) &&
+        isValidCatalogSubcategory(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(subcategoryId) &&
+        canManageCategorySubcategories(existing().categoryId) &&
+        canManageCategorySubcategories(incoming().categoryId) &&
+        isValidCatalogSubcategory(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['categoryId', 'title', 'sortOrder', 'updatedBy', 'updatedAt']);
+
+      allow delete: if isSignedIn() &&
+        isValidId(subcategoryId) &&
+        canManageCategorySubcategories(existing().categoryId);
+    }
+
+    // Shared Animated Discount Banners (RBAC-enforced writes)
+    match /discountBanners/{bannerId} {
+      allow get: if isSignedIn() && isValidId(bannerId);
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+        isValidId(bannerId) &&
+        canManageCategoryDiscounts(incoming().categoryId) &&
+        incoming().keys().hasAll([
+          'categoryId', 'title', 'configuredDiscountPercent', 'colorPreset',
+          'startDateMillis', 'endDateMillis', 'enabled', 'showInMainBanner',
+          'sortOrder', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'categoryId', 'title', 'description', 'configuredDiscountPercent', 'colorPreset',
+          'startDateMillis', 'endDateMillis', 'enabled', 'showInMainBanner',
+          'sortOrder', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidDiscountBanner(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(bannerId) &&
+        canManageCategoryDiscounts(existing().categoryId) &&
+        canManageCategoryDiscounts(incoming().categoryId) &&
+        isValidDiscountBanner(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'categoryId', 'title', 'description', 'configuredDiscountPercent', 'colorPreset',
+          'startDateMillis', 'endDateMillis', 'enabled', 'showInMainBanner',
+          'sortOrder', 'updatedBy', 'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn() &&
+        isValidId(bannerId) &&
+        canManageCategoryDiscounts(existing().categoryId);
+    }
+
+    // Shared Transport Services (Service-based category, RBAC-enforced writes)
+    match /transportServices/{serviceId} {
+      allow get: if isSignedIn() && isValidId(serviceId);
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+        isValidId(serviceId) &&
+        canManageCategory('TRANSPORT') &&
+        incoming().keys().hasAll([
+          'subcategoryId', 'providerName', 'vehicleType', 'route', 'phone',
+          'tripPrice', 'available', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'subcategoryId', 'providerName', 'vehicleType', 'route', 'phone',
+          'tripPrice', 'scheduleNote', 'available', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidTransportService(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(serviceId) &&
+        canManageCategory('TRANSPORT') &&
+        isValidTransportService(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'subcategoryId', 'providerName', 'vehicleType', 'route', 'phone',
+          'tripPrice', 'scheduleNote', 'available', 'updatedBy', 'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn() &&
+        isValidId(serviceId) &&
+        canManageCategory('TRANSPORT');
+    }
+
     // 1. User Profile (PII isolated to owner)
     match /users/{userId} {
       allow get: if isOwner(userId) && isValidId(userId);
@@ -170,7 +460,7 @@ service cloud.firestore {
 
       allow delete: if isOwner(userId) && isValidId(userId);
 
-      // 2. Managed Store Products
+      // 2. Managed Store Products (owner-scoped)
       match /products/{productId} {
         allow get: if isOwner(userId) && isValidId(productId);
         allow list: if isOwner(userId);
@@ -183,9 +473,10 @@ service cloud.firestore {
             'rating', 'reviewCount', 'createdAt', 'updatedAt'
           ]) &&
           incoming().keys().hasOnly([
-            'userId', 'categoryId', 'title', 'subtitle', 'description', 'merchant',
-            'price', 'oldPrice', 'stockQty', 'artType', 'variants', 'colors',
-            'featuredOffer', 'bestSeller', 'rating', 'reviewCount', 'createdAt', 'updatedAt'
+            'userId', 'categoryId', 'subcategoryId', 'title', 'subtitle', 'description',
+            'merchant', 'price', 'oldPrice', 'stockQty', 'artType', 'variants', 'colors',
+            'featuredOffer', 'bestSeller', 'requiresPrescription', 'visible',
+            'rating', 'reviewCount', 'createdAt', 'updatedAt'
           ]) &&
           isValidManagedProduct(incoming(), userId);
 
@@ -195,9 +486,9 @@ service cloud.firestore {
           incoming().userId == existing().userId &&
           incoming().createdAt == existing().createdAt &&
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'categoryId', 'title', 'subtitle', 'description', 'merchant',
-            'price', 'oldPrice', 'stockQty', 'artType', 'variants', 'colors',
-            'featuredOffer', 'bestSeller', 'updatedAt'
+            'categoryId', 'subcategoryId', 'title', 'subtitle', 'description',
+            'merchant', 'price', 'oldPrice', 'stockQty', 'artType', 'variants', 'colors',
+            'featuredOffer', 'bestSeller', 'requiresPrescription', 'visible', 'updatedAt'
           ]);
 
         allow delete: if isOwner(userId) && isValidId(productId);
@@ -241,8 +532,8 @@ service cloud.firestore {
 
       // 5. Orders (with terminal status lock on DELIVERED / CANCELLED)
       match /orders/{orderId} {
-        allow get: if isOwner(userId) && isValidId(orderId);
-        allow list: if isOwner(userId);
+        allow get: if (isOwner(userId) || isSuperAdmin()) && isValidId(orderId);
+        allow list: if isOwner(userId) || isSuperAdmin();
 
         allow create: if isOwner(userId) &&
           isValidId(orderId) &&
@@ -260,7 +551,7 @@ service cloud.firestore {
           ]) &&
           isValidStoreOrder(incoming(), userId);
 
-        allow update: if isOwner(userId) &&
+        allow update: if (isOwner(userId) || isSuperAdmin()) &&
           isValidId(orderId) &&
           isValidStoreOrder(incoming(), userId) &&
           incoming().userId == existing().userId &&
@@ -330,7 +621,7 @@ service cloud.firestore {
       }
     }
 
-    // 6. Product Reviews (readable by signed-in users, writable strictly by author)
+    // 9. Product Reviews (readable by signed-in users, writable strictly by author)
     match /productReviews/{reviewId} {
       allow get: if isSignedIn() && isValidId(reviewId);
       allow list: if isSignedIn();

@@ -1,29 +1,33 @@
 {
   "entities": {
-    "UserProfile": {
-      "title": "UserProfile",
-      "description": "Authenticated customer profile and default delivery preferences",
+    "AdminAccount": {
+      "title": "AdminAccount",
+      "description": "RBAC admin or category manager record enforced server-side",
       "type": "object",
       "properties": {
-        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
-        "displayName": { "type": "string", "description": "Customer display name" },
-        "phone": { "type": "string", "description": "Optional contact phone number" },
-        "defaultAddress": { "type": "string", "description": "Default delivery address in Al-Fashn" },
-        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
-        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["SUPER_ADMIN", "CATEGORY_MANAGER"] },
+        "assignedCategories": { "type": "array" },
+        "canManageDiscounts": { "type": "boolean" },
+        "canManageSubcategories": { "type": "boolean" },
+        "canManageOrders": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+      "required": ["displayName", "role", "assignedCategories", "canManageDiscounts", "canManageSubcategories", "canManageOrders", "active", "createdAt", "updatedAt"]
     },
-    "ManagedProduct": {
-      "title": "ManagedProduct",
-      "description": "User-managed catalog product in Alfashn Store",
+    "CatalogProduct": {
+      "title": "CatalogProduct",
+      "description": "Shared multi-user catalog product managed by authorized admins",
       "type": "object",
       "properties": {
-        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
         "categoryId": {
           "type": "string",
-          "enum": ["PHARMACY", "FOOD", "CLOTHES", "MOBILE_ACCESSORIES", "HOME_APPLIANCES", "PERFUMES"]
+          "enum": ["PHARMACY", "FOOD", "CLOTHES", "MOBILE_ACCESSORIES", "HOME_APPLIANCES", "PERFUMES", "DETERGENTS", "COSMETICS", "HERBS_SPICES", "TRANSPORT"]
         },
+        "subcategoryId": { "type": "string" },
         "title": { "type": "string" },
         "subtitle": { "type": "string" },
         "description": { "type": "string" },
@@ -32,10 +36,113 @@
         "oldPrice": { "type": "number" },
         "stockQty": { "type": "integer" },
         "artType": { "type": "string" },
-        "variants": { "type": "array", "description": "Available sizes or variants" },
-        "colors": { "type": "array", "description": "Available colors for filtering" },
+        "variants": { "type": "array" },
+        "colors": { "type": "array" },
         "featuredOffer": { "type": "boolean" },
         "bestSeller": { "type": "boolean" },
+        "rating": { "type": "number" },
+        "reviewCount": { "type": "integer" },
+        "requiresPrescription": { "type": "boolean" },
+        "visible": { "type": "boolean" },
+        "updatedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["categoryId", "title", "merchant", "price", "stockQty", "artType", "variants", "colors", "featuredOffer", "bestSeller", "rating", "reviewCount", "requiresPrescription", "visible", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "CatalogSubcategory": {
+      "title": "CatalogSubcategory",
+      "description": "Dynamic subcategory belonging to one of the 10 main categories",
+      "type": "object",
+      "properties": {
+        "categoryId": { "type": "string" },
+        "title": { "type": "string" },
+        "sortOrder": { "type": "integer" },
+        "updatedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["categoryId", "title", "sortOrder", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "DiscountBanner": {
+      "title": "DiscountBanner",
+      "description": "Animated category discount card controlled by authorized admins",
+      "type": "object",
+      "properties": {
+        "categoryId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "configuredDiscountPercent": { "type": "integer" },
+        "colorPreset": { "type": "string" },
+        "startDateMillis": { "type": "integer" },
+        "endDateMillis": { "type": "integer" },
+        "enabled": { "type": "boolean" },
+        "showInMainBanner": { "type": "boolean" },
+        "sortOrder": { "type": "integer" },
+        "updatedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["categoryId", "title", "configuredDiscountPercent", "colorPreset", "startDateMillis", "endDateMillis", "enabled", "showInMainBanner", "sortOrder", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "TransportService": {
+      "title": "TransportService",
+      "description": "Service-based transport route and driver/provider record",
+      "type": "object",
+      "properties": {
+        "subcategoryId": { "type": "string" },
+        "providerName": { "type": "string" },
+        "vehicleType": { "type": "string" },
+        "route": { "type": "string" },
+        "phone": { "type": "string" },
+        "tripPrice": { "type": "number" },
+        "scheduleNote": { "type": "string" },
+        "available": { "type": "boolean" },
+        "updatedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["subcategoryId", "providerName", "vehicleType", "route", "phone", "tripPrice", "available", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated customer profile and default delivery preferences",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "phone": { "type": "string" },
+        "defaultAddress": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "ManagedProduct": {
+      "title": "ManagedProduct",
+      "description": "Owner-managed product in Alfashn Store",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "categoryId": {
+          "type": "string",
+          "enum": ["PHARMACY", "FOOD", "CLOTHES", "MOBILE_ACCESSORIES", "HOME_APPLIANCES", "PERFUMES", "DETERGENTS", "COSMETICS", "HERBS_SPICES", "TRANSPORT"]
+        },
+        "subcategoryId": { "type": "string" },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "description": { "type": "string" },
+        "merchant": { "type": "string" },
+        "price": { "type": "number" },
+        "oldPrice": { "type": "number" },
+        "stockQty": { "type": "integer" },
+        "artType": { "type": "string" },
+        "variants": { "type": "array" },
+        "colors": { "type": "array" },
+        "featuredOffer": { "type": "boolean" },
+        "bestSeller": { "type": "boolean" },
+        "requiresPrescription": { "type": "boolean" },
+        "visible": { "type": "boolean" },
         "rating": { "type": "number" },
         "reviewCount": { "type": "integer" },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -43,35 +150,9 @@
       },
       "required": ["userId", "categoryId", "title", "merchant", "price", "stockQty", "artType", "variants", "colors", "featuredOffer", "bestSeller", "rating", "reviewCount", "createdAt", "updatedAt"]
     },
-    "CartItem": {
-      "title": "CartItem",
-      "description": "Item currently in the user shopping cart",
-      "type": "object",
-      "properties": {
-        "userId": { "type": "string" },
-        "productId": { "type": "string" },
-        "selectedVariant": { "type": "string" },
-        "selectedColor": { "type": "string" },
-        "quantity": { "type": "integer" },
-        "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
-      },
-      "required": ["userId", "productId", "selectedVariant", "quantity", "createdAt", "updatedAt"]
-    },
-    "FavoriteItem": {
-      "title": "FavoriteItem",
-      "description": "Product saved to the user favorites list",
-      "type": "object",
-      "properties": {
-        "userId": { "type": "string" },
-        "productId": { "type": "string" },
-        "createdAt": { "type": "string", "format": "date-time" }
-      },
-      "required": ["userId", "productId", "createdAt"]
-    },
     "StoreOrder": {
       "title": "StoreOrder",
-      "description": "Completed customer checkout order",
+      "description": "Customer checkout or direct WhatsApp order",
       "type": "object",
       "properties": {
         "userId": { "type": "string" },
@@ -91,108 +172,21 @@
         "loyaltyPointsRedeemed": { "type": "integer" },
         "loyaltyDiscountAmount": { "type": "number" },
         "loyaltyPointsEarned": { "type": "integer" },
-        "status": { "type": "string", "enum": ["PENDING", "PREPARING", "ON_THE_WAY", "DELIVERED", "CANCELLED"] },
+        "status": { "type": "string", "enum": ["AWAITING_WHATSAPP", "PENDING", "PREPARING", "ON_THE_WAY", "DELIVERED", "CANCELLED"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "orderNumber", "customerName", "customerPhone", "deliveryAddress", "paymentMethod", "subtotal", "discountAmount", "deliveryFee", "totalAmount", "itemCount", "itemsSummary", "status", "createdAt", "updatedAt"]
-    },
-    "UserNotification": {
-      "title": "UserNotification",
-      "description": "Persisted instant notification alert for daily offers, order updates, or loyalty rewards",
-      "type": "object",
-      "properties": {
-        "userId": { "type": "string" },
-        "type": { "type": "string", "enum": ["OFFER", "ORDER", "LOYALTY"] },
-        "title": { "type": "string" },
-        "body": { "type": "string" },
-        "orderNumber": { "type": "string" },
-        "read": { "type": "boolean" },
-        "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
-      },
-      "required": ["userId", "type", "title", "body", "read", "createdAt", "updatedAt"]
-    },
-    "LoyaltySummary": {
-      "title": "LoyaltySummary",
-      "description": "Customer loyalty points wallet summary",
-      "type": "object",
-      "properties": {
-        "userId": { "type": "string" },
-        "balance": { "type": "integer", "minimum": 0 },
-        "totalEarned": { "type": "integer", "minimum": 0 },
-        "totalRedeemed": { "type": "integer", "minimum": 0 },
-        "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
-      },
-      "required": ["userId", "balance", "totalEarned", "totalRedeemed", "createdAt", "updatedAt"]
-    },
-    "LoyaltyTransaction": {
-      "title": "LoyaltyTransaction",
-      "description": "Immutable loyalty points earn/redeem ledger entry",
-      "type": "object",
-      "properties": {
-        "userId": { "type": "string" },
-        "type": { "type": "string", "enum": ["EARN", "REDEEM"] },
-        "points": { "type": "integer", "minimum": 1 },
-        "title": { "type": "string" },
-        "orderNumber": { "type": "string" },
-        "createdAt": { "type": "string", "format": "date-time" }
-      },
-      "required": ["userId", "type", "points", "title", "createdAt"]
-    },
-    "ProductReview": {
-      "title": "ProductReview",
-      "description": "Customer star rating and comment on a store product",
-      "type": "object",
-      "properties": {
-        "userId": { "type": "string", "description": "Author Firebase Auth UID" },
-        "productId": { "type": "string", "description": "Target product ID" },
-        "authorName": { "type": "string", "description": "Reviewer display name" },
-        "rating": { "type": "integer", "minimum": 1, "maximum": 5 },
-        "comment": { "type": "string", "description": "Customer review comment" },
-        "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
-      },
-      "required": ["userId", "productId", "authorName", "rating", "comment", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
-    "/users/{userId}": {
-      "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Per-user profile and delivery defaults"
-    },
-    "/users/{userId}/products/{productId}": {
-      "schema": { "$ref": "#/entities/ManagedProduct" },
-      "description": "Per-user managed products catalog"
-    },
-    "/users/{userId}/cart/{cartKey}": {
-      "schema": { "$ref": "#/entities/CartItem" },
-      "description": "Per-user shopping cart items"
-    },
-    "/users/{userId}/favorites/{productId}": {
-      "schema": { "$ref": "#/entities/FavoriteItem" },
-      "description": "Per-user favorite product bookmarks"
-    },
-    "/users/{userId}/orders/{orderId}": {
-      "schema": { "$ref": "#/entities/StoreOrder" },
-      "description": "Per-user submitted checkout orders"
-    },
-    "/users/{userId}/notifications/{notificationId}": {
-      "schema": { "$ref": "#/entities/UserNotification" },
-      "description": "Per-user instant notification feed for daily offers, order updates, and rewards"
-    },
-    "/users/{userId}/loyalty/{loyaltyDocId}": {
-      "schema": { "$ref": "#/entities/LoyaltySummary" },
-      "description": "Per-user loyalty points summary document (summary)"
-    },
-    "/users/{userId}/loyaltyTransactions/{txId}": {
-      "schema": { "$ref": "#/entities/LoyaltyTransaction" },
-      "description": "Per-user immutable loyalty points earn and redeem history"
-    },
-    "/productReviews/{reviewId}": {
-      "schema": { "$ref": "#/entities/ProductReview" },
-      "description": "Shared customer product ratings and comments readable by signed-in users and writable only by author"
-    }
+    "/admins/{adminUid}": { "schema": { "$ref": "#/entities/AdminAccount" } },
+    "/catalogProducts/{productId}": { "schema": { "$ref": "#/entities/CatalogProduct" } },
+    "/catalogSubcategories/{subcategoryId}": { "schema": { "$ref": "#/entities/CatalogSubcategory" } },
+    "/discountBanners/{bannerId}": { "schema": { "$ref": "#/entities/DiscountBanner" } },
+    "/transportServices/{serviceId}": { "schema": { "$ref": "#/entities/TransportService" } },
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" } },
+    "/users/{userId}/products/{productId}": { "schema": { "$ref": "#/entities/ManagedProduct" } },
+    "/users/{userId}/orders/{orderId}": { "schema": { "$ref": "#/entities/StoreOrder" } }
   }
 }

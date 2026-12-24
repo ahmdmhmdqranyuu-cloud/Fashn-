@@ -1,0 +1,467 @@
+package com.example.data.cloud
+
+import android.content.Context
+import androidx.annotation.Keep
+import com.example.R
+import com.example.data.model.AdminRole
+import com.example.data.model.CategoryId
+import com.example.data.model.CategoryManager
+import com.example.data.model.DiscountBannerItem
+import com.example.data.model.Product
+import com.example.data.model.ProductArtType
+import com.example.data.model.StoreSubcategory
+import com.example.data.model.TransportService
+import com.google.firebase.Firebase
+import com.google.firebase.Timestamp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.DocumentId
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.IgnoreExtraProperties
+import com.google.firebase.firestore.ServerTimestamp
+import com.google.firebase.firestore.snapshots
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.tasks.await
+
+@Keep
+@IgnoreExtraProperties
+data class CloudAdminAccount(
+    @DocumentId val id: String = "",
+    val displayName: String = "",
+    val email: String = "",
+    val role: String = AdminRole.CATEGORY_MANAGER.name,
+    val assignedCategories: List<String> = emptyList(),
+    val canManageDiscounts: Boolean = false,
+    val canManageSubcategories: Boolean = true,
+    val canManageOrders: Boolean = false,
+    val active: Boolean = true,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun toDomain(): CategoryManager = CategoryManager(
+        id = id,
+        displayName = displayName,
+        email = email,
+        role = AdminRole.fromKey(role),
+        assignedCategories = assignedCategories
+            .mapNotNull { raw -> CategoryId.entries.firstOrNull { it.name == raw } }
+            .toSet(),
+        canManageDiscounts = canManageDiscounts,
+        canManageSubcategories = canManageSubcategories,
+        canManageOrders = canManageOrders,
+        isActive = active,
+        cloudLinked = true
+    )
+}
+
+@Keep
+@IgnoreExtraProperties
+data class CloudCatalogProduct(
+    @DocumentId val id: String = "",
+    val categoryId: String = CategoryId.CLOTHES.name,
+    val subcategoryId: String? = null,
+    val title: String = "",
+    val subtitle: String = "",
+    val description: String = "",
+    val merchant: String = "متجر الفشن",
+    val price: Double = 0.0,
+    val oldPrice: Double? = null,
+    val stockQty: Long = 10L,
+    val artType: String = ProductArtType.CLOTHES_TSHIRT.name,
+    val variants: List<String> = emptyList(),
+    val colors: List<String> = emptyList(),
+    val featuredOffer: Boolean = false,
+    val bestSeller: Boolean = false,
+    val rating: Double = 4.9,
+    val reviewCount: Long = 1L,
+    val requiresPrescription: Boolean = false,
+    val visible: Boolean = true,
+    val updatedBy: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun toDomain(): Product = Product(
+        id = id,
+        categoryId = CategoryId.entries.firstOrNull { it.name == categoryId } ?: CategoryId.CLOTHES,
+        title = title,
+        subtitle = subtitle,
+        description = description,
+        merchant = merchant,
+        price = price,
+        oldPrice = oldPrice,
+        rating = rating,
+        reviewCount = reviewCount.toInt(),
+        artType = ProductArtType.entries.firstOrNull { it.name == artType } ?: ProductArtType.CLOTHES_TSHIRT,
+        variants = variants,
+        colors = colors,
+        stockQty = stockQty.toInt(),
+        isFeaturedOffer = featuredOffer,
+        isBestSeller = bestSeller,
+        managedInCloud = true,
+        isVisible = visible,
+        subcategoryId = subcategoryId,
+        requiresPrescription = requiresPrescription
+    )
+}
+
+@Keep
+@IgnoreExtraProperties
+data class CloudCatalogSubcategory(
+    @DocumentId val id: String = "",
+    val categoryId: String = CategoryId.CLOTHES.name,
+    val title: String = "",
+    val sortOrder: Long = 0L,
+    val updatedBy: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun toDomain(): StoreSubcategory = StoreSubcategory(
+        id = id,
+        categoryId = CategoryId.entries.firstOrNull { it.name == categoryId } ?: CategoryId.CLOTHES,
+        title = title,
+        sortOrder = sortOrder.toInt(),
+        isCustom = true
+    )
+}
+
+@Keep
+@IgnoreExtraProperties
+data class CloudDiscountBanner(
+    @DocumentId val id: String = "",
+    val categoryId: String = CategoryId.CLOTHES.name,
+    val title: String = "",
+    val description: String = "",
+    val configuredDiscountPercent: Long = 0L,
+    val colorPreset: String = "orange",
+    val startDateMillis: Long = 0L,
+    val endDateMillis: Long = 0L,
+    val enabled: Boolean = true,
+    val showInMainBanner: Boolean = true,
+    val sortOrder: Long = 0L,
+    val updatedBy: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun toDomain(): DiscountBannerItem = DiscountBannerItem(
+        id = id,
+        categoryId = CategoryId.entries.firstOrNull { it.name == categoryId } ?: CategoryId.CLOTHES,
+        title = title,
+        description = description,
+        configuredDiscountPercent = configuredDiscountPercent.toInt(),
+        imagePath = null,
+        colorPreset = colorPreset,
+        startDateMillis = startDateMillis,
+        endDateMillis = endDateMillis,
+        isEnabled = enabled,
+        showInMainBanner = showInMainBanner,
+        sortOrder = sortOrder.toInt()
+    )
+}
+
+@Keep
+@IgnoreExtraProperties
+data class CloudTransportService(
+    @DocumentId val id: String = "",
+    val subcategoryId: String = "",
+    val providerName: String = "",
+    val vehicleType: String = "",
+    val route: String = "",
+    val phone: String = "",
+    val tripPrice: Double = 0.0,
+    val scheduleNote: String = "",
+    val available: Boolean = true,
+    val updatedBy: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun toDomain(): TransportService = TransportService(
+        id = id,
+        subcategoryId = subcategoryId,
+        providerName = providerName,
+        vehicleType = vehicleType,
+        route = route,
+        phone = phone,
+        tripPrice = tripPrice,
+        scheduleNote = scheduleNote,
+        isAvailable = available
+    )
+}
+
+/**
+ * Multi-user shared catalog and RBAC repository backed by the named Firestore database.
+ * Customers continue browsing seamlessly offline via Room cache; authenticated admins
+ * and category managers sync changes to Firestore under server-enforced RBAC rules.
+ */
+class CloudCatalogRepository(
+    private val db: FirebaseFirestore,
+    private val auth: FirebaseAuth = Firebase.auth
+) {
+    constructor(context: Context) : this(
+        FirebaseFirestore.getInstance(
+            context.applicationContext.getString(R.string.firestore_database_id)
+        )
+    )
+
+    private fun requireUserId(): String =
+        auth.currentUser?.uid
+            ?: throw IllegalStateException("يجب تسجيل الدخول بحساب Google أولاً للمزامنة السحابية")
+
+    fun currentUserUid(): String? = auth.currentUser?.uid
+
+    fun observeCatalogProducts(): Flow<List<Product>> = observeCollection(
+        path = "catalogProducts",
+        mapper = { snap ->
+            snap.toObjects(CloudCatalogProduct::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                .map { it.toDomain() }
+        }
+    )
+
+    fun observeCatalogSubcategories(): Flow<List<StoreSubcategory>> = observeCollection(
+        path = "catalogSubcategories",
+        mapper = { snap ->
+            snap.toObjects(CloudCatalogSubcategory::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                .map { it.toDomain() }
+        }
+    )
+
+    fun observeDiscountBanners(): Flow<List<DiscountBannerItem>> = observeCollection(
+        path = "discountBanners",
+        mapper = { snap ->
+            snap.toObjects(CloudDiscountBanner::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                .map { it.toDomain() }
+        }
+    )
+
+    fun observeTransportServices(): Flow<List<TransportService>> = observeCollection(
+        path = "transportServices",
+        mapper = { snap ->
+            snap.toObjects(CloudTransportService::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                .map { it.toDomain() }
+        }
+    )
+
+    suspend fun fetchMyAdminAccount(): Result<CategoryManager?> {
+        val uid = auth.currentUser?.uid ?: return Result.success(null)
+        val path = "admins/$uid"
+        return try {
+            val snap = db.collection("admins").document(uid).get().await()
+            val acct = snap.toObject(CloudAdminAccount::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            Result.success(acct?.toDomain())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.GET, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun upsertCatalogProduct(product: Product): Result<Unit> {
+        val docId = safeDocId(product.id)
+        val path = "catalogProducts/$docId"
+        return try {
+            val uid = requireUserId()
+            val ref = db.collection("catalogProducts").document(docId)
+            val existing = ref.get().await()
+            val base = mutableMapOf<String, Any?>(
+                "categoryId" to product.categoryId.name,
+                "subcategoryId" to product.subcategoryId?.takeIf { it.isNotBlank() }?.take(128),
+                "title" to product.title.trim().take(120),
+                "subtitle" to product.subtitle.trim().take(180),
+                "description" to product.description.trim().take(1200),
+                "merchant" to product.merchant.trim().ifEmpty { "متجر الفشن" }.take(120),
+                "price" to product.price.coerceIn(0.01, 1000000.0),
+                "oldPrice" to product.oldPrice?.takeIf { it > 0 && it <= 1000000 },
+                "stockQty" to product.stockQty.coerceIn(0, 100000).toLong(),
+                "artType" to product.artType.name,
+                "variants" to product.variants.map { it.trim() }.filter { it.isNotEmpty() }.take(20),
+                "colors" to product.colors.map { it.trim() }.filter { it.isNotEmpty() }.take(15),
+                "featuredOffer" to product.isFeaturedOffer,
+                "bestSeller" to product.isBestSeller,
+                "requiresPrescription" to product.requiresPrescription,
+                "visible" to product.isVisible,
+                "updatedBy" to uid,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (existing.exists()) {
+                ref.update(base.filterValues { it != null }).await()
+            } else {
+                base["rating"] = product.rating.coerceIn(0.0, 5.0)
+                base["reviewCount"] = product.reviewCount.coerceAtLeast(0).toLong()
+                base["createdAt"] = FieldValue.serverTimestamp()
+                ref.set(base.filterValues { it != null }).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun upsertSubcategory(sub: StoreSubcategory): Result<Unit> {
+        val docId = safeDocId(sub.id)
+        val path = "catalogSubcategories/$docId"
+        return try {
+            val uid = requireUserId()
+            val ref = db.collection("catalogSubcategories").document(docId)
+            val existing = ref.get().await()
+            val payload = mutableMapOf<String, Any>(
+                "categoryId" to sub.categoryId.name,
+                "title" to sub.title.trim().take(100),
+                "sortOrder" to sub.sortOrder.coerceIn(0, 10000).toLong(),
+                "updatedBy" to uid,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (existing.exists()) {
+                ref.update(payload).await()
+            } else {
+                payload["createdAt"] = FieldValue.serverTimestamp()
+                ref.set(payload).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun upsertDiscountBanner(banner: DiscountBannerItem): Result<Unit> {
+        val docId = safeDocId(banner.id)
+        val path = "discountBanners/$docId"
+        return try {
+            val uid = requireUserId()
+            val ref = db.collection("discountBanners").document(docId)
+            val existing = ref.get().await()
+            val payload = mutableMapOf<String, Any?>(
+                "categoryId" to banner.categoryId.name,
+                "title" to banner.title.trim().take(120),
+                "description" to banner.description.trim().take(240),
+                "configuredDiscountPercent" to banner.configuredDiscountPercent.coerceIn(0, 95).toLong(),
+                "colorPreset" to banner.colorPreset.take(40),
+                "startDateMillis" to banner.startDateMillis,
+                "endDateMillis" to banner.endDateMillis.coerceAtLeast(banner.startDateMillis),
+                "enabled" to banner.isEnabled,
+                "showInMainBanner" to banner.showInMainBanner,
+                "sortOrder" to banner.sortOrder.coerceIn(0, 10000).toLong(),
+                "updatedBy" to uid,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (existing.exists()) {
+                ref.update(payload.filterValues { it != null }).await()
+            } else {
+                payload["createdAt"] = FieldValue.serverTimestamp()
+                ref.set(payload.filterValues { it != null }).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun upsertTransportService(service: TransportService): Result<Unit> {
+        val docId = safeDocId(service.id)
+        val path = "transportServices/$docId"
+        return try {
+            val uid = requireUserId()
+            val ref = db.collection("transportServices").document(docId)
+            val existing = ref.get().await()
+            val payload = mutableMapOf<String, Any?>(
+                "subcategoryId" to service.subcategoryId.take(128),
+                "providerName" to service.providerName.trim().take(120),
+                "vehicleType" to service.vehicleType.trim().take(80),
+                "route" to service.route.trim().take(200),
+                "phone" to service.phone.trim().take(30),
+                "tripPrice" to service.tripPrice.coerceIn(0.0, 100000.0),
+                "scheduleNote" to service.scheduleNote.trim().take(200),
+                "available" to service.isAvailable,
+                "updatedBy" to uid,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (existing.exists()) {
+                ref.update(payload.filterValues { it != null }).await()
+            } else {
+                payload["createdAt"] = FieldValue.serverTimestamp()
+                ref.set(payload.filterValues { it != null }).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun upsertAdminAccount(manager: CategoryManager): Result<Unit> {
+        val docId = safeDocId(manager.id)
+        val path = "admins/$docId"
+        return try {
+            requireUserId()
+            val ref = db.collection("admins").document(docId)
+            val existing = ref.get().await()
+            val payload = mutableMapOf<String, Any?>(
+                "displayName" to manager.displayName.trim().take(100),
+                "email" to manager.email.trim().lowercase().takeIf { it.isNotBlank() }?.take(160),
+                "role" to manager.role.name,
+                "assignedCategories" to manager.assignedCategories.map { it.name }.take(10),
+                "canManageDiscounts" to manager.canManageDiscounts,
+                "canManageSubcategories" to manager.canManageSubcategories,
+                "canManageOrders" to manager.canManageOrders,
+                "active" to manager.isActive,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (existing.exists()) {
+                ref.update(payload.filterValues { it != null }).await()
+            } else {
+                payload["createdAt"] = FieldValue.serverTimestamp()
+                ref.set(payload.filterValues { it != null }).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    private fun <T> observeCollection(
+        path: String,
+        mapper: (com.google.firebase.firestore.QuerySnapshot) -> List<T>
+    ): Flow<List<T>> = flow {
+        val expectedUid = auth.currentUser?.uid
+        if (expectedUid.isNullOrBlank()) {
+            emit(emptyList())
+            return@flow
+        }
+        emitAll(
+            db.collection(path)
+                .snapshots()
+                .map(mapper)
+                .catch { error ->
+                    val fsErr = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (fsErr == null && error is CancellationException) throw error
+                    if (auth.currentUser?.uid == expectedUid) {
+                        handleFirestoreError(fsErr ?: error, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+}
