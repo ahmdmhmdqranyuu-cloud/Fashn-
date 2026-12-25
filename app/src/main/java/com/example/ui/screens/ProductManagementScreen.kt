@@ -944,7 +944,13 @@ private fun ProductEditorSheet(
         mutableStateOf(initial?.variants?.toSet() ?: setOf("M", "L", "XL"))
     }
     var selectedColors by remember(initial) {
-        mutableStateOf(initial?.colors?.toSet() ?: setOf("برتقالي", "أسود"))
+        mutableStateOf(
+            if (categoryId.supportsColorSelection) {
+                initial?.colors?.toSet() ?: setOf("برتقالي", "أسود")
+            } else {
+                emptySet()
+            }
+        )
     }
     var featuredOffer by remember(initial) { mutableStateOf(initial?.isFeaturedOffer ?: false) }
     var bestSeller by remember(initial) { mutableStateOf(initial?.isBestSeller ?: false) }
@@ -1157,6 +1163,11 @@ private fun ProductEditorSheet(
                                 categoryId = cat.id
                                 subcategoryId = null
                                 if (cat.id != CategoryId.PHARMACY) requiresPrescription = false
+                                if (!cat.id.supportsColorSelection) {
+                                    selectedColors = emptySet()
+                                } else if (selectedColors.isEmpty()) {
+                                    selectedColors = setOf("برتقالي", "أسود")
+                                }
                             }
                         },
                         label = { Text(cat.title) },
@@ -1321,32 +1332,34 @@ private fun ProductEditorSheet(
                 }
             }
 
-            Text("الألوان المتاحة", style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                CatalogData.availableColors.forEach { (name, color) ->
-                    val sel = name in selectedColors
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = if (sel) BrandOrange.copy(alpha = 0.14f) else MaterialTheme.colorScheme.background,
-                        border = BorderStroke(1.dp, if (sel) BrandOrange else MaterialTheme.colorScheme.outline),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(20.dp))
-                            .clickable {
-                                selectedColors = if (sel) selectedColors - name else selectedColors + name
-                            }
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+            if (categoryId.supportsColorSelection) {
+                Text("الألوان المتاحة", style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    CatalogData.availableColors.forEach { (name, color) ->
+                        val sel = name in selectedColors
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = if (sel) BrandOrange.copy(alpha = 0.14f) else MaterialTheme.colorScheme.background,
+                            border = BorderStroke(1.dp, if (sel) BrandOrange else MaterialTheme.colorScheme.outline),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .clickable {
+                                    selectedColors = if (sel) selectedColors - name else selectedColors + name
+                                }
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(14.dp)
-                                    .clip(CircleShape)
-                                    .background(color)
-                            )
-                            Text(name, style = MaterialTheme.typography.labelMedium)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(14.dp)
+                                        .clip(CircleShape)
+                                        .background(color)
+                                )
+                                Text(name, style = MaterialTheme.typography.labelMedium)
+                            }
                         }
                     }
                 }
@@ -1432,7 +1445,7 @@ private fun ProductEditorSheet(
                         normalizedWa,
                         trimmedWa.isEmpty() && !initial?.whatsappNumber.isNullOrBlank(),
                         selectedSizes.toList(),
-                        selectedColors.toList(),
+                        if (categoryId.supportsColorSelection) selectedColors.toList() else emptyList(),
                         featuredOffer,
                         bestSeller,
                         isVisible,

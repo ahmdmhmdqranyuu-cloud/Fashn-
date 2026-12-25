@@ -162,7 +162,8 @@ fun AdvancedFilterSheet(
                 }
             }
 
-            // 3. Color Swatch Filter
+            // 3. Color Swatch Filter (only when viewing all categories or a category that supports colors)
+            if (uiState.selectedCategory == null || uiState.selectedCategory.supportsColorSelection) {
             Text("اللون", style = MaterialTheme.typography.titleMedium)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -218,6 +219,7 @@ fun AdvancedFilterSheet(
                         }
                     }
                 }
+            }
             }
 
             // 4. Price Range Slider + Quick Presets

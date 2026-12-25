@@ -22,11 +22,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.Notes
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.LocalShipping
@@ -70,19 +70,10 @@ import com.example.ui.components.formatEgp
 import com.example.ui.theme.BadgeRed
 import com.example.ui.theme.BrandOrange
 import com.example.ui.theme.BrandOrangeDeep
+import com.example.data.model.Product
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.SuccessGreenSoft
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.material.icons.rounded.Stars
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import com.example.data.cloud.LoyaltyRules
-import com.example.ui.theme.BrandGoldAccent
-import com.example.ui.theme.BrandGoldSoft
-import com.example.util.formatWhatsAppDisplay
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CheckoutScreen(
     uiState: StoreUiState,
@@ -95,16 +86,13 @@ fun CheckoutScreen(
     onPromoChange: (String) -> Unit,
     onApplyPromo: () -> Unit,
     onClearPromo: () -> Unit,
-    onSelectLoyaltyPoints: (Int) -> Unit,
-    onOpenLoyalty: () -> Unit,
     onSubmitOrder: (onSuccess: (orderNo: String, whatsAppMessage: String) -> Unit) -> Unit,
-    onSendWhatsAppMessage: (String) -> Unit,
+    onSendWhatsAppMessage: (message: String, products: List<Product>) -> Unit,
     onGoToOrderTracking: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
     var confirmedOrderNo by remember { mutableStateOf<String?>(null) }
-    var confirmedWhatsAppMessage by remember { mutableStateOf("") }
     val paymentMethods = listOf(
         "الدفع عند الاستلام",
         "فودافون كاش / انستاباي",
@@ -174,32 +162,13 @@ fun CheckoutScreen(
                     textAlign = TextAlign.Center
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                val storeDisplay = formatWhatsAppDisplay(uiState.defaultWhatsAppNumber)
                 Text(
-                    text = "رقم الطلب $confirmedOrderNo • تم حفظ طلبك وحالته الآن: قيد المعالجة. يمكنك إرسال تفاصيل الطلب مباشرة إلى واتساب المتجر ($storeDisplay) لتسريع التوصيل.",
+                    text = "رقم الطلب $confirmedOrderNo • تم حفظ طلبك وفتح واتساب مباشرة لإرسال التفاصيل.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
-                Spacer(modifier = Modifier.height(24.dp))
-                Button(
-                    onClick = { onSendWhatsAppMessage(confirmedWhatsAppMessage) },
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = BrandOrange,
-                        contentColor = com.example.ui.theme.BeigeOnAccent
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp)
-                        .testTag("checkout_send_whatsapp_button")
-                ) {
-                    Text(
-                        text = "إرسال الطلب عبر واتساب",
-                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.5.sp)
-                    )
-                }
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(22.dp))
                 OutlinedButton(
                     onClick = onGoToOrderTracking,
                     shape = RoundedCornerShape(16.dp),
@@ -350,7 +319,7 @@ fun CheckoutScreen(
                             value = uiState.deliveryNotes,
                             onValueChange = onNotesChange,
                             label = { Text("ملاحظات للمندوب (اختياري)") },
-                            leadingIcon = { Icon(Icons.Rounded.Notes, null, tint = BrandOrange) },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Notes, null, tint = BrandOrange) },
                             shape = RoundedCornerShape(14.dp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = BrandOrange,
@@ -463,79 +432,6 @@ fun CheckoutScreen(
                     }
                 }
 
-                // Loyalty Points Redemption Card
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = BrandGoldSoft.copy(alpha = 0.65f),
-                    border = BorderStroke(1.dp, BrandGoldAccent.copy(alpha = 0.5f))
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(Icons.Rounded.Stars, null, tint = BrandOrangeDeep, modifier = Modifier.size(20.dp))
-                                Text(
-                                    text = "نقاط الولاء (${uiState.loyaltySummary.balance} نقطة)",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold)
-                                )
-                            }
-                            TextButton(onClick = onOpenLoyalty) {
-                                Text("عرض المكافآت", color = BrandOrangeDeep, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                        if (uiState.loyaltySummary.balance >= 100L) {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                FilterChip(
-                                    selected = uiState.effectiveLoyaltyPoints == 0,
-                                    onClick = { onSelectLoyaltyPoints(0) },
-                                    label = { Text("بدون استبدال") },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = BrandOrange,
-                                        selectedLabelColor = com.example.ui.theme.BeigeOnAccent
-                                    )
-                                )
-                                LoyaltyRules.rewardOptions
-                                    .filter { uiState.loyaltySummary.balance >= it.pointsRequired }
-                                    .forEach { opt ->
-                                        val sel = uiState.effectiveLoyaltyPoints == opt.pointsRequired
-                                        FilterChip(
-                                            selected = sel,
-                                            onClick = { onSelectLoyaltyPoints(opt.pointsRequired) },
-                                            label = { Text("${opt.pointsRequired} نقطة (-${opt.discountEgp.toInt()} ج.م)") },
-                                            colors = FilterChipDefaults.filterChipColors(
-                                                selectedContainerColor = SuccessGreen,
-                                                selectedLabelColor = com.example.ui.theme.BeigeOnAccent
-                                            )
-                                        )
-                                    }
-                            }
-                        } else {
-                            Text(
-                                text = "اجمع 100 نقطة لاستبدالها بخصم فوري 25 ج.م على طلبك.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Text(
-                            text = "ستكسب +${uiState.estimatedPointsEarned} نقطة ولاء مع هذا الطلب!",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = SuccessGreen
-                        )
-                    }
-                }
-
                 // Final Breakdown
                 Surface(
                     shape = RoundedCornerShape(18.dp),
@@ -550,13 +446,6 @@ fun CheckoutScreen(
                         CheckoutSummaryRow("المجموع الفرعي", formatEgp(uiState.cartSubtotal))
                         if (uiState.discountAmount > 0.0) {
                             CheckoutSummaryRow("خصم الكوبون", "- ${formatEgp(uiState.discountAmount)}", SuccessGreen)
-                        }
-                        if (uiState.loyaltyDiscountAmount > 0.0) {
-                            CheckoutSummaryRow(
-                                "خصم نقاط الولاء (${uiState.effectiveLoyaltyPoints} نقطة)",
-                                "- ${formatEgp(uiState.loyaltyDiscountAmount)}",
-                                SuccessGreen
-                            )
                         }
                         CheckoutSummaryRow(
                             "رسوم التوصيل",
@@ -589,10 +478,12 @@ fun CheckoutScreen(
             ) {
                 Button(
                     onClick = {
+                        val orderedProducts = uiState.cartEntries
+                            .map { it.product }
+                            .distinctBy { it.id }
                         onSubmitOrder { orderNo, whatsAppMsg ->
                             confirmedOrderNo = orderNo
-                            confirmedWhatsAppMessage = whatsAppMsg
-                            onSendWhatsAppMessage(whatsAppMsg)
+                            onSendWhatsAppMessage(whatsAppMsg, orderedProducts)
                         }
                     },
                     enabled = !uiState.isSubmitting && uiState.cartEntries.isNotEmpty(),
@@ -611,7 +502,7 @@ fun CheckoutScreen(
                         Text("جارٍ تأكيد الطلب...", style = MaterialTheme.typography.labelLarge)
                     } else {
                         Text(
-                            text = "تأكيد وإرسال الطلب • ${formatEgp(uiState.cartTotal)}",
+                            text = "تأكيد الطلب • ${formatEgp(uiState.cartTotal)}",
                             style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.5.sp)
                         )
                     }

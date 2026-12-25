@@ -209,12 +209,22 @@ object ProductShareHelper {
                         val read = input.read(buffer)
                         if (read == -1) break
                         total += read
-                        if (total > MAX_DOWNLOAD_BYTES) return@runCatching null
+                        if (total > MAX_DOWNLOAD_BYTES) {
+                            output.flush()
+                            runCatching { targetFile.delete() }
+                            return@runCatching null
+                        }
                         output.write(buffer, 0, read)
                     }
                 }
             }
-            if (targetFile.length() == 0L) return@runCatching null
+            if (targetFile.length() == 0L) {
+                runCatching { targetFile.delete() }
+                return@runCatching null
+            }
+        } catch (t: Throwable) {
+            runCatching { targetFile.delete() }
+            throw t
         } finally {
             conn.disconnect()
         }
@@ -248,24 +258,88 @@ object ProductShareHelper {
         }
     }
 
+    fun buildWhatsAppMultiImageIntent(
+        context: Context,
+        imageUris: List<Uri>,
+        message: String,
+        targetNumber: String,
+        targetPackage: String? = WHATSAPP_PACKAGE
+    ): Intent {
+        val cleanNumber = normalizeWhatsAppNumber(targetNumber, fallback = STORE_WHATSAPP_NUMBER)
+        if (imageUris.size == 1) {
+            return buildWhatsAppOrderImageIntent(
+                context = context,
+                imageUri = imageUris.first(),
+                message = message,
+                targetNumber = cleanNumber,
+                targetPackage = targetPackage
+            )
+        }
+        val uriList = ArrayList(imageUris)
+        return Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = "image/jpeg"
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, uriList)
+            putExtra(Intent.EXTRA_TEXT, message)
+            putExtra("jid", "$cleanNumber@s.whatsapp.net")
+            if (uriList.isNotEmpty()) {
+                val clip = ClipData.newUri(context.contentResolver, "صور المنتجات", uriList.first())
+                for (i in 1 until uriList.size) {
+                    clip.addItem(ClipData.Item(uriList[i]))
+                }
+                clipData = clip
+            }
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (!targetPackage.isNullOrBlank()) {
+                setPackage(targetPackage)
+            }
+        }
+    }
+
+    fun resolveCartWhatsAppNumber(
+        products: List<Product>,
+        defaultStoreNumber: String = STORE_WHATSAPP_NUMBER
+    ): String {
+        val globalClean = normalizeWhatsAppNumber(defaultStoreNumber, fallback = STORE_WHATSAPP_NUMBER)
+        if (products.isEmpty()) return globalClean
+        val resolved = products.map { resolveProductWhatsAppNumber(it, globalClean) }.distinct()
+        return if (resolved.size == 1) resolved.first() else globalClean
+    }
+
     suspend fun sendOrderWithImageToWhatsApp(
         context: Context,
         product: Product,
         message: String,
         targetNumber: String
-    ): OrderShareResult {
-        val cleanNumber = normalizeWhatsAppNumber(targetNumber, fallback = STORE_WHATSAPP_NUMBER)
-        val imageUri = prepareOrderImageUri(context, product)
+    ): OrderShareResult = sendCartOrderWithImagesToWhatsApp(
+        context = context,
+        products = listOf(product),
+        message = message,
+        targetNumber = targetNumber
+    )
 
-        if (imageUri != null) {
+    suspend fun sendCartOrderWithImagesToWhatsApp(
+        context: Context,
+        products: List<Product>,
+        message: String,
+        targetNumber: String
+    ): OrderShareResult {
+        val distinctProducts = products.distinctBy { it.id }.take(10)
+        val cleanNumber = normalizeWhatsAppNumber(
+            if (distinctProducts.isNotEmpty()) resolveCartWhatsAppNumber(distinctProducts, targetNumber) else targetNumber,
+            fallback = STORE_WHATSAPP_NUMBER
+        )
+        val imageUris = distinctProducts.mapNotNull { prepareOrderImageUri(context, it) }
+
+        if (imageUris.isNotEmpty()) {
             val attempts = listOf(
                 WHATSAPP_PACKAGE to OrderShareStatus.OPENED_WHATSAPP,
                 WHATSAPP_BUSINESS_PACKAGE to OrderShareStatus.OPENED_WHATSAPP_BUSINESS
             )
             for ((pkg, status) in attempts) {
-                val intent = buildWhatsAppOrderImageIntent(
+                val intent = buildWhatsAppMultiImageIntent(
                     context = context,
-                    imageUri = imageUri,
+                    imageUris = imageUris,
                     message = message,
                     targetNumber = cleanNumber,
                     targetPackage = pkg
@@ -279,26 +353,36 @@ object ProductShareHelper {
                     false
                 }
                 if (opened) {
+                    val notice = if (imageUris.size == 1) {
+                        "تم تجهيز صورة المنتج والتفاصيل وفتح واتساب — اضغط إرسال داخل واتساب لإتمام تأكيد الطلب."
+                    } else {
+                        "تم تجهيز صور المنتجات (${imageUris.size}) وتفاصيل الطلب وفتح واتساب — اضغط إرسال لإتمام تأكيد الطلب."
+                    }
                     return OrderShareResult(
                         status = status,
                         targetNumber = cleanNumber,
                         attachedImage = true,
                         usedFallback = false,
-                        userNotice = "تم تجهيز صورة المنتج والتفاصيل وفتح واتساب — اضغط إرسال داخل واتساب لإتمام تأكيد الطلب."
+                        userNotice = notice
                     )
                 }
             }
 
-            // Fallback: system Sharesheet with the actual image + full text
+            // Fallback: system Sharesheet with all actual product images + full order text
+            val chooserTitle = if (imageUris.size == 1) {
+                "إرسال الطلب مع صورة المنتج إلى واتساب (+$cleanNumber)"
+            } else {
+                "إرسال الطلب مع صور المنتجات (${imageUris.size}) إلى واتساب (+$cleanNumber)"
+            }
             val chooserIntent = Intent.createChooser(
-                buildWhatsAppOrderImageIntent(
+                buildWhatsAppMultiImageIntent(
                     context = context,
-                    imageUri = imageUri,
+                    imageUris = imageUris,
                     message = message,
                     targetNumber = cleanNumber,
                     targetPackage = null
                 ),
-                "إرسال الطلب مع صورة المنتج إلى واتساب (+$cleanNumber)"
+                chooserTitle
             ).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -315,12 +399,12 @@ object ProductShareHelper {
                     targetNumber = cleanNumber,
                     attachedImage = true,
                     usedFallback = true,
-                    userNotice = "اختر واتساب من قائمة المشاركة لإرسال صورة المنتج وتفاصيل الطلب إلى +$cleanNumber."
+                    userNotice = "اختر واتساب من قائمة المشاركة لإرسال صور المنتجات وتفاصيل الطلب إلى +$cleanNumber."
                 )
             }
         }
 
-        // Last-resort fallback: text-only wa.me link (clearly informs user image could not be attached)
+        // Last-resort fallback: text-only wa.me link (clearly informs user images could not be attached)
         val openedText = openWhatsAppOrder(context, message, cleanNumber)
         return if (openedText) {
             OrderShareResult(
@@ -328,7 +412,7 @@ object ProductShareHelper {
                 targetNumber = cleanNumber,
                 attachedImage = false,
                 usedFallback = true,
-                userNotice = "تم فتح واتساب بالنص فقط لأن إرفاق الصورة تعذر على هذا الجهاز — يرجى إرفاق الصورة يدوياً ثم الضغط إرسال."
+                userNotice = "تم فتح واتساب بالنص فقط لأن إرفاق الصور تعذر على هذا الجهاز — يرجى إرفاق الصور يدوياً ثم الضغط إرسال."
             )
         } else {
             OrderShareResult(

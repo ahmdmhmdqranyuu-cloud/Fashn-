@@ -369,7 +369,7 @@ object Phase1SeedData {
             reviewCount = 41,
             artType = ProductArtType.PLUMBING_ELECTRICAL_ART,
             variants = listOf("طقم أساسي", "طقم محترف"),
-            colors = listOf("برتقالي"),
+            colors = emptyList(),
             stockQty = 16,
             subcategoryId = "sub_pe_plumbing"
         ),
@@ -386,7 +386,7 @@ object Phase1SeedData {
             reviewCount = 39,
             artType = ProductArtType.AGRICULTURE_ART,
             variants = listOf("عبوة منزلية", "عبوة مزرعة"),
-            colors = listOf("أخضر"),
+            colors = emptyList(),
             stockQty = 30,
             subcategoryId = "sub_ag_seeds"
         ),

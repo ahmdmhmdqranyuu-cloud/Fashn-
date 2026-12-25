@@ -222,7 +222,7 @@ class Phase2FeaturesRobolectricTest {
                 status = "ON_THE_WAY"
             )
         )
-        val customers = computeCustomerSummaries(orders, loyaltyBalance = 120L)
+        val customers = computeCustomerSummaries(orders)
         assertEquals(2, customers.size)
         // Highest spender first (سارة 600 > محمود 400)
         assertEquals("سارة حسن", customers[0].name)

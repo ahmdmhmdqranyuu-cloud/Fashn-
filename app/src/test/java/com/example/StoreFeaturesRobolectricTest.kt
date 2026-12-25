@@ -605,7 +605,6 @@ class StoreFeaturesRobolectricTest {
                     onOpenNotifications = {},
                     onOpenFavorites = {},
                     onOpenOrderTracking = {},
-                    onOpenLoyalty = {},
                     onAdvanceOrderStatus = {},
                     onSendOrderWhatsApp = {},
                     onOpenPrivacyPolicy = { privacyOpenedCount++ },
@@ -615,6 +614,7 @@ class StoreFeaturesRobolectricTest {
             }
         }
 
+        composeTestRule.onNodeWithTag("open_loyalty_button").assertDoesNotExist()
         composeTestRule.onNode(hasScrollToIndexAction())
             .performScrollToNode(hasTestTag("settings_privacy_policy_button"))
         composeTestRule.waitForIdle()

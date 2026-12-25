@@ -85,7 +85,7 @@ fun AdminCustomersTab(
                     EmptyStateView(
                         icon = Icons.Rounded.Group,
                         title = "لا يوجد عملاء مسجّلون بطلبات بعد",
-                        subtitle = "بمجرد تسجيل أول طلب من العميل سيظهر هنا مع إجمالي طلباته ونقاط الولاء."
+                        subtitle = "بمجرد تسجيل أول طلب من العميل سيظهر هنا مع إجمالي طلباته وقيمة مشترياته."
                     )
                 }
             } else {
@@ -140,11 +140,6 @@ fun AdminCustomersTab(
                                     "${customer.orderCount} طلب",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    "${customer.loyaltyPoints} نقطة",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = BrandOrangeDeep
                                 )
                             }
                         }

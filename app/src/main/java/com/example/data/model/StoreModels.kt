@@ -2,28 +2,32 @@ package com.example.data.model
 
 import androidx.compose.ui.graphics.Color
 
-enum class CategoryId(val key: String, val isServiceCategory: Boolean = false) {
-    PHARMACY("pharmacy"),
-    FOOD("food"),
-    CLOTHES("clothes"),
-    MOBILE_ACCESSORIES("mobile_accessories"),
-    HOME_APPLIANCES("home_appliances"),
-    PERFUMES("perfumes"),
-    DETERGENTS("detergents"),
-    COSMETICS("cosmetics"),
-    HERBS_SPICES("herbs_spices"),
-    FRUITS_VEG("fruits_veg"),
-    MEAT_POULTRY("meat_poultry"),
-    BAKERY_SWEETS("bakery_sweets"),
-    TOYS_GIFTS("toys_gifts"),
-    STATIONERY("stationery"),
-    BABY_SUPPLIES("baby_supplies"),
-    PLUMBING_ELECTRICAL("plumbing_electrical"),
-    AGRICULTURE("agriculture"),
-    TRANSPORT("transport", isServiceCategory = true),
-    DELIVERY_SHIPPING("delivery_shipping", isServiceCategory = true),
-    REAL_ESTATE("real_estate", isServiceCategory = true),
-    MAINTENANCE("maintenance", isServiceCategory = true)
+enum class CategoryId(
+    val key: String,
+    val isServiceCategory: Boolean = false,
+    val supportsColorSelection: Boolean = false
+) {
+    PHARMACY("pharmacy", supportsColorSelection = false),
+    FOOD("food", supportsColorSelection = false),
+    CLOTHES("clothes", supportsColorSelection = true),
+    MOBILE_ACCESSORIES("mobile_accessories", supportsColorSelection = true),
+    HOME_APPLIANCES("home_appliances", supportsColorSelection = true),
+    PERFUMES("perfumes", supportsColorSelection = true),
+    DETERGENTS("detergents", supportsColorSelection = false),
+    COSMETICS("cosmetics", supportsColorSelection = true),
+    HERBS_SPICES("herbs_spices", supportsColorSelection = false),
+    FRUITS_VEG("fruits_veg", supportsColorSelection = false),
+    MEAT_POULTRY("meat_poultry", supportsColorSelection = false),
+    BAKERY_SWEETS("bakery_sweets", supportsColorSelection = false),
+    TOYS_GIFTS("toys_gifts", supportsColorSelection = true),
+    STATIONERY("stationery", supportsColorSelection = true),
+    BABY_SUPPLIES("baby_supplies", supportsColorSelection = true),
+    PLUMBING_ELECTRICAL("plumbing_electrical", supportsColorSelection = false),
+    AGRICULTURE("agriculture", supportsColorSelection = false),
+    TRANSPORT("transport", isServiceCategory = true, supportsColorSelection = false),
+    DELIVERY_SHIPPING("delivery_shipping", isServiceCategory = true, supportsColorSelection = false),
+    REAL_ESTATE("real_estate", isServiceCategory = true, supportsColorSelection = false),
+    MAINTENANCE("maintenance", isServiceCategory = true, supportsColorSelection = false)
 }
 
 enum class ProductArtType {
@@ -265,7 +269,6 @@ sealed interface OverlayScreen {
     data object Checkout : OverlayScreen
     data object ProductManagement : OverlayScreen
     data object OrderTracking : OverlayScreen
-    data object Loyalty : OverlayScreen
     data class DirectWhatsAppOrder(
         val productId: String,
         val variant: String = "",

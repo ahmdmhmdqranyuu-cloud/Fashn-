@@ -34,7 +34,6 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Stars
 import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -69,7 +68,6 @@ import com.example.ui.StoreUiState
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.formatEgp
 import com.example.ui.theme.BadgeRed
-import com.example.ui.theme.BrandGoldAccent
 import com.example.ui.theme.BrandGoldSoft
 import com.example.ui.theme.BrandOrange
 import com.example.ui.theme.BrandOrangeBright
@@ -89,7 +87,6 @@ fun AccountScreen(
     onOpenNotifications: () -> Unit,
     onOpenFavorites: () -> Unit,
     onOpenOrderTracking: () -> Unit,
-    onOpenLoyalty: () -> Unit,
     onAdvanceOrderStatus: (CloudOrder) -> Unit,
     onSendOrderWhatsApp: (CloudOrder) -> Unit,
     onOpenPrivacyPolicy: () -> Unit = {},
@@ -218,50 +215,6 @@ fun AccountScreen(
             }
         }
 
-        // Loyalty Points & Rewards Entry Card
-        item(key = "loyalty_card") {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = BrandGoldSoft,
-                border = BorderStroke(1.dp, BrandGoldAccent.copy(alpha = 0.55f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .clickable(onClick = onOpenLoyalty)
-                    .testTag("open_loyalty_button")
-            ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(BrandGoldAccent)
-                    ) {
-                        Icon(Icons.Rounded.Stars, null, tint = com.example.ui.theme.BeigeOnAccent, modifier = Modifier.size(26.dp))
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            "نقاط الولاء والمكافآت",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                            color = BrandOrangeDeep
-                        )
-                        Text(
-                            "رصيدك: ${uiState.loyaltySummary.balance} نقطة • فئة ${uiState.loyaltySummary.tierName()}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = BrandOrangeDeep)
-                }
-            }
-        }
-
         item(key = "stats_row") {
             Row(
                 modifier = Modifier
@@ -274,13 +227,6 @@ fun AccountScreen(
                     value = uiState.orders.size.toString(),
                     label = "طلباتي",
                     onClick = onOpenOrderTracking,
-                    modifier = Modifier.weight(1f)
-                )
-                MetricTile(
-                    icon = Icons.Rounded.Stars,
-                    value = uiState.loyaltySummary.balance.toString(),
-                    label = "نقاطي",
-                    onClick = onOpenLoyalty,
                     modifier = Modifier.weight(1f)
                 )
                 MetricTile(

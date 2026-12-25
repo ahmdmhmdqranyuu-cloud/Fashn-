@@ -466,26 +466,20 @@ fun SearchAndFilterBar(
             .padding(horizontal = 16.dp)
     ) {
         // 3D bottom bevel depth lip
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = BeigeLip,
+        Box(
             modifier = Modifier
                 .matchParentSize()
-                .offset(y = 3.5.dp)
-        ) {}
+                .offset(y = 3.dp)
+                .background(BeigeLip, RoundedCornerShape(28.dp))
+        )
 
         Surface(
             modifier = Modifier
-                .fillMaxWidth()
-                .shadow(
-                    elevation = 14.dp,
-                    shape = RoundedCornerShape(28.dp),
-                    ambientColor = BrandOrange.copy(alpha = 0.22f),
-                    spotColor = Color(0xFF8C5320).copy(alpha = 0.28f)
-                ),
+                .fillMaxWidth(),
             shape = RoundedCornerShape(28.dp),
             color = BeigeSurface,
-            border = BorderStroke(3.dp, BeigeBorder)
+            shadowElevation = 3.dp,
+            border = BorderStroke(2.5.dp, BeigeBorder)
         ) {
             Row(
                 modifier = Modifier
@@ -829,17 +823,16 @@ fun SectionHeader(
     ) {
         // Raised 3D white-framed section title pill
         Box {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = BeigeLip,
+            Box(
                 modifier = Modifier
                     .matchParentSize()
                     .offset(y = 2.dp)
-            ) {}
+                    .background(BeigeLip, RoundedCornerShape(14.dp))
+            )
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = BeigeSurface,
-                shadowElevation = 5.dp,
+                shadowElevation = 1.5.dp,
                 border = BorderStroke(2.dp, BeigeBorder)
             ) {
                 Text(
@@ -855,17 +848,16 @@ fun SectionHeader(
         }
         if (actionLabel != null && onActionClick != null) {
             Box {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = Color(0xFFE6C8A5),
+                Box(
                     modifier = Modifier
                         .matchParentSize()
                         .offset(y = 2.dp)
-                ) {}
+                        .background(Color(0xFFE6C8A5), RoundedCornerShape(14.dp))
+                )
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = BeigeSurfaceVariant,
-                    shadowElevation = 5.dp,
+                    shadowElevation = 1.5.dp,
                     border = BorderStroke(2.dp, BeigeBorder),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
@@ -910,18 +902,17 @@ fun HomeCategoryTile(
         modifier = modifier
             .padding(bottom = 3.dp)
     ) {
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = BeigeLip,
+        Box(
             modifier = Modifier
                 .matchParentSize()
-                .offset(y = 3.dp)
-        ) {}
+                .offset(y = 2.5.dp)
+                .background(BeigeLip, RoundedCornerShape(18.dp))
+        )
         Surface(
             shape = RoundedCornerShape(18.dp),
             color = BeigeSurface,
-            shadowElevation = 7.dp,
-            border = BorderStroke(2.8.dp, BeigeBorder),
+            shadowElevation = 1.5.dp,
+            border = BorderStroke(2.5.dp, BeigeBorder),
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
@@ -1187,13 +1178,12 @@ fun ProductCard(
         modifier = modifier.padding(bottom = 3.5.dp)
     ) {
         // 3D bottom depth bevel lip
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = BeigeLip,
+        Box(
             modifier = Modifier
                 .matchParentSize()
-                .offset(y = 3.5.dp)
-        ) {}
+                .offset(y = 3.dp)
+                .background(BeigeLip, RoundedCornerShape(20.dp))
+        )
 
         Surface(
             modifier = Modifier
@@ -1203,8 +1193,8 @@ fun ProductCard(
                 .testTag("product_card_${product.id}"),
             shape = RoundedCornerShape(20.dp),
             color = BeigeSurface,
-            border = BorderStroke(3.dp, BeigeBorder),
-            shadowElevation = 9.dp
+            border = BorderStroke(2.5.dp, BeigeBorder),
+            shadowElevation = 2.dp
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth()
@@ -1462,8 +1452,8 @@ fun StoreBottomBar(
                 .align(Alignment.BottomCenter),
             shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
             color = BeigeSurface,
-            shadowElevation = 18.dp,
-            border = BorderStroke(2.5.dp, BeigeBorder)
+            shadowElevation = 6.dp,
+            border = BorderStroke(2.dp, BeigeBorder)
         ) {
             Row(
                 modifier = Modifier
@@ -1558,8 +1548,8 @@ fun StoreBottomBar(
             Surface(
                 shape = CircleShape,
                 color = Color.Transparent,
-                shadowElevation = 14.dp,
-                border = BorderStroke(4.5.dp, BeigeBorder),
+                shadowElevation = 6.dp,
+                border = BorderStroke(4.dp, BeigeBorder),
                 modifier = Modifier
                     .size(66.dp)
                     .clip(CircleShape)

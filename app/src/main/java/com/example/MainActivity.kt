@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -70,7 +71,6 @@ import com.example.data.cloud.CloudCatalogRepository
 import com.example.data.local.LocalStoreDatabase
 import com.example.data.local.LocalStoreRepository
 import com.example.data.model.AdminAuthState
-import com.example.data.model.APPROVED_SUPER_ADMIN_EMAIL
 import com.example.data.model.AppTab
 import com.example.data.model.OverlayScreen
 import com.example.ui.StoreViewModel
@@ -86,7 +86,6 @@ import com.example.ui.screens.DirectOrderScreen
 import com.example.ui.screens.FavoritesScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LegalDocumentScreen
-import com.example.ui.screens.LoyaltyScreen
 import com.example.ui.screens.NotificationsScreen
 import com.example.ui.screens.OffersListScreen
 import com.example.ui.screens.OrderTrackingScreen
@@ -202,9 +201,11 @@ fun AlfashnStoreApp(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val profile = uiState.profile
-    val cloudCatalogRepo = remember(context) {
-        runCatching { CloudCatalogRepository(context) }.getOrNull()
+    val cloudInitResult = remember(context) {
+        CloudCatalogRepository.createSafely(context)
     }
+    val cloudCatalogRepo = cloudInitResult.first
+    val cloudInitError = cloudInitResult.second
 
     val shouldInterceptBack = uiState.showAdminPasswordDialog ||
         uiState.showFilterSheet ||
@@ -279,7 +280,9 @@ fun AlfashnStoreApp(
             ) {
                 AnimatedContent(
                     targetState = currentOverlay ?: uiState.selectedTab,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    transitionSpec = {
+                        fadeIn(animationSpec = tween(110)) togetherWith fadeOut(animationSpec = tween(75))
+                    },
                     label = "screen_transition"
                 ) { target ->
                     when (target) {
@@ -407,7 +410,6 @@ fun AlfashnStoreApp(
                                     if (!notif.read) viewModel.markNotificationRead(notif.id)
                                     when (notif.type) {
                                         "ORDER" -> viewModel.openOrderTracking()
-                                        "LOYALTY" -> viewModel.openLoyalty()
                                         else -> viewModel.openOffersList()
                                     }
                                 },
@@ -428,15 +430,16 @@ fun AlfashnStoreApp(
                                 onPromoChange = viewModel::updatePromoCode,
                                 onApplyPromo = viewModel::applyPromoCode,
                                 onClearPromo = viewModel::clearPromoCode,
-                                onSelectLoyaltyPoints = viewModel::selectLoyaltyRedemption,
-                                onOpenLoyalty = viewModel::openLoyalty,
                                 onSubmitOrder = viewModel::submitOrder,
-                                onSendWhatsAppMessage = { message ->
-                                    val opened = openWhatsAppOrder(context, message, uiState.defaultWhatsAppNumber)
-                                    if (!opened) {
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar("تعذر فتح واتساب على هذا الجهاز")
-                                        }
+                                onSendWhatsAppMessage = { message, products ->
+                                    scope.launch {
+                                        val result = ProductShareHelper.sendCartOrderWithImagesToWhatsApp(
+                                            context = context,
+                                            products = products,
+                                            message = message,
+                                            targetNumber = uiState.defaultWhatsAppNumber
+                                        )
+                                        snackbarHostState.showSnackbar(result.userNotice)
                                     }
                                 },
                                 onGoToOrderTracking = {
@@ -541,17 +544,6 @@ fun AlfashnStoreApp(
                             )
                         }
 
-                        OverlayScreen.Loyalty -> {
-                            LoyaltyScreen(
-                                summary = uiState.loyaltySummary,
-                                transactions = uiState.loyaltyTransactions,
-                                selectedRedeemPoints = uiState.effectiveLoyaltyPoints,
-                                onSelectReward = viewModel::selectLoyaltyRedemption,
-                                onGoToCart = { viewModel.selectTab(AppTab.CART) },
-                                onBack = viewModel::popOverlay
-                            )
-                        }
-
                         OverlayScreen.PrivacyPolicy -> {
                             LegalDocumentScreen(
                                 isPrivacyPolicy = true,
@@ -638,7 +630,6 @@ fun AlfashnStoreApp(
                                 onOpenNotifications = viewModel::openNotifications,
                                 onOpenFavorites = { viewModel.selectTab(AppTab.FAVORITES) },
                                 onOpenOrderTracking = viewModel::openOrderTracking,
-                                onOpenLoyalty = viewModel::openLoyalty,
                                 onAdvanceOrderStatus = viewModel::advanceOrderStatus,
                                 onSendOrderWhatsApp = { order ->
                                     val opened = openWhatsAppOrder(context, buildOrderWhatsAppMessage(order), uiState.defaultWhatsAppNumber)
@@ -683,13 +674,21 @@ fun AlfashnStoreApp(
         if (uiState.showAdminPasswordDialog) {
             val adminCredentialManager = remember(context) { CredentialManager.create(context) }
             AdminLoginGateDialog(
+                passcodeUnlocked = uiState.adminPasscodeUnlocked,
+                passcodeError = uiState.adminPasswordError,
                 authState = uiState.adminAuthState,
-                signedInEmail = cloudCatalogRepo?.currentUserEmail(),
+                hasExistingSession = !cloudCatalogRepo?.currentUserUid().isNullOrBlank(),
                 isCloudAvailable = cloudCatalogRepo != null,
+                cloudUnavailableReason = cloudInitError,
                 onDismiss = viewModel::dismissAdminPasswordDialog,
+                onSubmitPasscode = { passcode ->
+                    viewModel.submitAdminGatePasscode(passcode)
+                },
                 onSignInWithGoogle = {
                     if (cloudCatalogRepo == null) {
-                        viewModel.setAdminAuthError("خدمات Firebase السحابية غير متاحة حالياً")
+                        viewModel.setAdminAuthError(
+                            cloudInitError ?: "خدمات Firebase السحابية غير متاحة حالياً"
+                        )
                     } else {
                         viewModel.setAdminAuthenticating()
                         launchAdminGoogleSignIn(
@@ -759,16 +758,21 @@ fun AlfashnStoreApp(
 
 @Composable
 private fun AdminLoginGateDialog(
+    passcodeUnlocked: Boolean,
+    passcodeError: String?,
     authState: AdminAuthState,
-    signedInEmail: String?,
+    hasExistingSession: Boolean,
     isCloudAvailable: Boolean,
+    cloudUnavailableReason: String?,
     onDismiss: () -> Unit,
+    onSubmitPasscode: (String) -> Unit,
     onSignInWithGoogle: () -> Unit,
     onContinueExistingSession: () -> Unit,
     onRetrySync: () -> Unit,
     onSignOut: () -> Unit
 ) {
     val isBusy = authState is AdminAuthState.Authenticating || authState is AdminAuthState.Syncing
+    var passcodeInput by remember(passcodeUnlocked) { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = { if (!isBusy) onDismiss() },
@@ -781,91 +785,129 @@ private fun AdminLoginGateDialog(
         },
         title = {
             Text(
-                text = "دخول المدير العام (مغلق)",
+                text = if (!passcodeUnlocked) "التحقق من كلمة المرور" else "تسجيل الدخول",
                 fontWeight = FontWeight.ExtraBold
             )
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "لوحة الإدارة مغلقة بالكامل حتى تسجيل الدخول بحساب Google المعتمد ($APPROVED_SUPER_ADMIN_EMAIL) أو مدير قسم مفعّل وإتمام المزامنة السحابية بنجاح.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                when (authState) {
-                    AdminAuthState.Locked -> {
-                        if (!signedInEmail.isNullOrBlank()) {
-                            Text(
-                                text = "حساب محفوظ: $signedInEmail",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = BrandOrange
-                            )
-                        }
-                    }
-                    AdminAuthState.Authenticating -> {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            CircularProgressIndicator(color = BrandOrange, modifier = Modifier.size(30.dp))
-                            Text("جارٍ التحقق من صلاحيات الحساب...", style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                    is AdminAuthState.Syncing -> {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            CircularProgressIndicator(color = BrandOrange, modifier = Modifier.size(30.dp))
-                            Text(
-                                authState.message,
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.testTag("admin_syncing_message")
-                            )
-                        }
-                    }
-                    is AdminAuthState.AuthError -> {
+                if (!passcodeUnlocked) {
+                    Text(
+                        text = "أدخل كلمة المرور للمتابعة.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = passcodeInput,
+                        onValueChange = { passcodeInput = it },
+                        label = { Text("كلمة المرور") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        isError = !passcodeError.isNullOrBlank(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("admin_password_input")
+                    )
+                    if (!passcodeError.isNullOrBlank()) {
                         Text(
-                            text = authState.message,
+                            text = passcodeError,
                             color = BadgeRed,
                             style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.testTag("admin_auth_error_text")
+                            modifier = Modifier.testTag("admin_password_error_text")
                         )
                     }
-                    is AdminAuthState.SyncFailed -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Rounded.Warning, contentDescription = null, tint = BadgeRed, modifier = Modifier.size(20.dp))
+                } else {
+                    Text(
+                        text = "سجّل الدخول بحساب Google المعتمد للمتابعة وإتمام المزامنة السحابية.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    when (authState) {
+                        AdminAuthState.Locked -> {
+                            if (hasExistingSession) {
+                                Text(
+                                    text = "يوجد حساب مسجّل مسبقاً على هذا الجهاز.",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = BrandOrange
+                                )
+                            }
+                        }
+                        AdminAuthState.Authenticating -> {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                CircularProgressIndicator(color = BrandOrange, modifier = Modifier.size(30.dp))
+                                Text("جارٍ التحقق من صلاحيات الحساب...", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        is AdminAuthState.Syncing -> {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                CircularProgressIndicator(color = BrandOrange, modifier = Modifier.size(30.dp))
+                                Text(
+                                    authState.message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.testTag("admin_syncing_message")
+                                )
+                            }
+                        }
+                        is AdminAuthState.AuthError -> {
                             Text(
                                 text = authState.message,
                                 color = BadgeRed,
                                 style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.testTag("admin_sync_failed_text")
-                            )
-                            Text(
-                                text = "لن تُفتح لوحة الإدارة ولن تُعرض أي بيانات قديمة قبل نجاح المزامنة.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                modifier = Modifier.testTag("admin_auth_error_text")
                             )
                         }
+                        is AdminAuthState.SyncFailed -> {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Rounded.Warning, contentDescription = null, tint = BadgeRed, modifier = Modifier.size(20.dp))
+                                Text(
+                                    text = authState.message,
+                                    color = BadgeRed,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.testTag("admin_sync_failed_text")
+                                )
+                                Text(
+                                    text = "لن تُفتح اللوحة قبل نجاح المزامنة.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        is AdminAuthState.Unlocked -> Unit
                     }
-                    is AdminAuthState.Unlocked -> Unit
-                }
 
-                if (!isCloudAvailable) {
-                    Text(
-                        text = "تعذر تهيئة Firebase في هذا الإصدار.",
-                        color = BadgeRed,
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    if (!isCloudAvailable) {
+                        Text(
+                            text = cloudUnavailableReason ?: "تعذر تهيئة Firebase في هذا الإصدار.",
+                            color = BadgeRed,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.testTag("admin_firebase_unavailable_text")
+                        )
+                    }
                 }
             }
         },
         confirmButton = {
             when {
                 isBusy -> Unit
+                !passcodeUnlocked -> {
+                    Button(
+                        onClick = { onSubmitPasscode(passcodeInput) },
+                        enabled = passcodeInput.isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(containerColor = BrandOrange),
+                        modifier = Modifier.testTag("admin_password_submit_button")
+                    ) {
+                        Text("متابعة")
+                    }
+                }
                 authState is AdminAuthState.SyncFailed -> {
                     Button(
                         onClick = onRetrySync,
@@ -877,7 +919,7 @@ private fun AdminLoginGateDialog(
                         Text("إعادة المحاولة")
                     }
                 }
-                !signedInEmail.isNullOrBlank() && authState is AdminAuthState.Locked -> {
+                hasExistingSession && authState is AdminAuthState.Locked -> {
                     Button(
                         onClick = onContinueExistingSession,
                         colors = ButtonDefaults.buttonColors(containerColor = BrandOrange),
@@ -901,7 +943,7 @@ private fun AdminLoginGateDialog(
         dismissButton = {
             if (!isBusy) {
                 Column(horizontalAlignment = Alignment.End) {
-                    if (!signedInEmail.isNullOrBlank()) {
+                    if (passcodeUnlocked && hasExistingSession) {
                         OutlinedButton(
                             onClick = onSignOut,
                             modifier = Modifier

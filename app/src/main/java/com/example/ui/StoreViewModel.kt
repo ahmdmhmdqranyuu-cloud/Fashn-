@@ -5,19 +5,15 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.CatalogData
 import com.example.data.cloud.CloudCartItem
 import com.example.data.cloud.CloudCatalogRepository
-import com.example.data.cloud.CloudLoyaltySummary
-import com.example.data.cloud.CloudLoyaltyTransaction
 import com.example.data.cloud.CloudNotification
 import com.example.data.cloud.CloudOrder
 import com.example.data.cloud.CloudProductReview
-import com.example.data.cloud.LoyaltyRules
 import com.example.data.local.LocalStoreRepository
 import com.example.data.local.LocalUserProfileEntity
 import com.example.data.model.ActiveDiscountBanner
 import com.example.data.model.AdminAuthState
 import com.example.data.model.AdminRole
 import com.example.data.model.AdminSession
-import com.example.data.model.APPROVED_SUPER_ADMIN_EMAIL
 import com.example.data.model.AppTab
 import com.example.data.model.CategoryId
 import com.example.data.model.CategoryManager
@@ -78,8 +74,6 @@ private data class StoreDataSnapshot(
 
 private data class EngagementSnapshot(
     val notifications: List<CloudNotification>,
-    val loyaltySummary: CloudLoyaltySummary,
-    val loyaltyTransactions: List<CloudLoyaltyTransaction>,
     val profile: LocalUserProfileEntity?
 )
 
@@ -114,12 +108,12 @@ data class StoreUiState(
     val offersOnlyFilter: Boolean = false,
     val showFilterSheet: Boolean = false,
     val showAdminPasswordDialog: Boolean = false,
+    val adminPasscodeUnlocked: Boolean = false,
     val adminPasswordError: String? = null,
     val darkThemeEnabled: Boolean = false,
     val promoCode: String = "",
     val promoApplied: Boolean = false,
     val promoError: String? = null,
-    val selectedLoyaltyPoints: Int = 0,
     val customerName: String = "",
     val customerPhone: String = "",
     val deliveryAddress: String = "الفشن - شارع الجيش، بجوار ميدان المحطة",
@@ -135,8 +129,6 @@ data class StoreUiState(
     val profileLoaded: Boolean = false,
     val profile: LocalUserProfileEntity? = null,
     val cloudNotifications: List<CloudNotification> = emptyList(),
-    val loyaltySummary: CloudLoyaltySummary = CloudLoyaltySummary(),
-    val loyaltyTransactions: List<CloudLoyaltyTransaction> = emptyList(),
     val notifications: List<StoreNotification> = CatalogData.initialNotifications,
     val isSubmitting: Boolean = false,
     val subcategories: List<StoreSubcategory> = emptyList(),
@@ -155,14 +147,6 @@ data class StoreUiState(
     val cartItemCount: Int get() = cartEntries.sumOf { it.quantity }
     val cartSubtotal: Double get() = cartEntries.sumOf { it.lineTotal }
     val discountAmount: Double get() = if (promoApplied) cartSubtotal * 0.10 else 0.0
-    val effectiveLoyaltyPoints: Int
-        get() = selectedLoyaltyPoints.takeIf { it > 0 && it <= loyaltySummary.balance.toInt() } ?: 0
-    val loyaltyDiscountAmount: Double
-        get() {
-            val raw = LoyaltyRules.rewardOptions.firstOrNull { it.pointsRequired == effectiveLoyaltyPoints }?.discountEgp ?: 0.0
-            val maxAllowed = (cartSubtotal - discountAmount).coerceAtLeast(0.0)
-            return raw.coerceAtMost(maxAllowed)
-        }
     val deliveryFee: Double
         get() = when {
             cartEntries.isEmpty() -> 0.0
@@ -170,11 +154,7 @@ data class StoreUiState(
             else -> 25.0
         }
     val cartTotal: Double
-        get() = (cartSubtotal - discountAmount - loyaltyDiscountAmount + deliveryFee).coerceAtLeast(0.0)
-    val estimatedPointsEarned: Int
-        get() = if (cartEntries.isEmpty()) 0 else LoyaltyRules.pointsEarnedForOrder(
-            (cartSubtotal - discountAmount - loyaltyDiscountAmount).coerceAtLeast(0.0)
-        )
+        get() = (cartSubtotal - discountAmount + deliveryFee).coerceAtLeast(0.0)
     val hasUnreadNotifications: Boolean get() = cloudNotifications.any { !it.read }
     val unreadNotificationsCount: Int get() = cloudNotifications.count { !it.read }
 
@@ -276,12 +256,12 @@ private data class LocalUiState(
     val offersOnlyFilter: Boolean = false,
     val showFilterSheet: Boolean = false,
     val showAdminPasswordDialog: Boolean = false,
+    val adminPasscodeUnlocked: Boolean = false,
     val adminPasswordError: String? = null,
     val darkThemeEnabled: Boolean = false,
     val promoCode: String = "",
     val promoApplied: Boolean = false,
     val promoError: String? = null,
-    val selectedLoyaltyPoints: Int = 0,
     val customerNameOverride: String? = null,
     val customerPhoneOverride: String? = null,
     val deliveryAddressOverride: String? = null,
@@ -318,11 +298,9 @@ class StoreViewModel(
 
     private val engagementFlow = combine(
         repository.observeNotifications(),
-        repository.observeLoyaltySummary(),
-        repository.observeLoyaltyTransactions(),
         repository.observeProfile()
-    ) { notifs, loyalty, txs, profile ->
-        EngagementSnapshot(notifs, loyalty, txs, profile)
+    ) { notifs, profile ->
+        EngagementSnapshot(notifs, profile)
     }
 
     private val phase1Flow = combine(
@@ -372,10 +350,7 @@ class StoreViewModel(
         )
 
         val merchantSummaries = computeMerchantSummaries(managedWithRatings)
-        val customerSummaries = computeCustomerSummaries(
-            orders = snap.orders,
-            loyaltyBalance = eng.loyaltySummary.balance
-        )
+        val customerSummaries = computeCustomerSummaries(orders = snap.orders)
 
         StoreUiState(
             selectedTab = local.selectedTab,
@@ -391,12 +366,12 @@ class StoreViewModel(
             offersOnlyFilter = local.offersOnlyFilter,
             showFilterSheet = local.showFilterSheet,
             showAdminPasswordDialog = local.showAdminPasswordDialog,
+            adminPasscodeUnlocked = local.adminPasscodeUnlocked,
             adminPasswordError = local.adminPasswordError,
             darkThemeEnabled = local.darkThemeEnabled,
             promoCode = local.promoCode,
             promoApplied = local.promoApplied,
             promoError = local.promoError,
-            selectedLoyaltyPoints = local.selectedLoyaltyPoints,
             customerName = effectiveName,
             customerPhone = effectivePhone,
             deliveryAddress = effectiveAddress,
@@ -412,8 +387,6 @@ class StoreViewModel(
             profileLoaded = true,
             profile = profile,
             cloudNotifications = eng.notifications,
-            loyaltySummary = eng.loyaltySummary,
-            loyaltyTransactions = eng.loyaltyTransactions,
             notifications = local.notifications,
             isSubmitting = local.isSubmitting,
             subcategories = p1.subcategories,
@@ -504,6 +477,7 @@ class StoreViewModel(
     fun openAdminPasswordDialog() {
         localState.value = localState.value.copy(
             showAdminPasswordDialog = true,
+            adminPasscodeUnlocked = false,
             adminPasswordError = null,
             adminAuthState = if (localState.value.adminSession != null) {
                 AdminAuthState.Unlocked(localState.value.adminSession!!, System.currentTimeMillis())
@@ -513,9 +487,27 @@ class StoreViewModel(
         )
     }
 
+    fun submitAdminGatePasscode(input: String): Boolean {
+        val trimmed = input.trim()
+        return if (AdminAuthHelper.verifyPassword(trimmed)) {
+            localState.value = localState.value.copy(
+                adminPasscodeUnlocked = true,
+                adminPasswordError = null
+            )
+            true
+        } else {
+            localState.value = localState.value.copy(
+                adminPasscodeUnlocked = false,
+                adminPasswordError = "كلمة المرور غير صحيحة"
+            )
+            false
+        }
+    }
+
     fun dismissAdminPasswordDialog() {
         localState.value = localState.value.copy(
             showAdminPasswordDialog = false,
+            adminPasscodeUnlocked = false,
             adminPasswordError = null
         )
     }
@@ -594,7 +586,7 @@ class StoreViewModel(
                     )
                     return@launch
                 } else {
-                    val err = "الحساب غير مصرح له بالدخول إلى لوحة الإدارة. المسموح فقط للمدير العام المعتمد ($APPROVED_SUPER_ADMIN_EMAIL) أو مدير قسم مفعّل."
+                    val err = "هذا الحساب غير مصرح له بالدخول."
                     localState.value = localState.value.copy(
                         adminSession = null,
                         adminAuthState = AdminAuthState.AuthError(err),
@@ -655,13 +647,14 @@ class StoreViewModel(
             }
             localState.value = localState.value.copy(
                 showAdminPasswordDialog = false,
+                adminPasscodeUnlocked = false,
                 adminPasswordError = null,
                 adminSession = session,
                 adminAuthState = AdminAuthState.Unlocked(session, now),
                 cloudSyncStatus = CloudSyncStatus.Synced(now, "تمت مزامنة الحساب وبيانات المتجر بنجاح"),
                 overlayStack = nextStack
             )
-            _toastMessage.tryEmit("تم تسجيل الدخول والمزامنة بنجاح — مرحباً ${session.displayName}")
+            _toastMessage.tryEmit("تم تسجيل الدخول والمزامنة بنجاح")
         }
     }
 
@@ -854,11 +847,13 @@ class StoreViewModel(
     }
 
     fun openDirectWhatsAppOrder(productId: String, variant: String = "", color: String = "", qty: Int = 1) {
+        val product = uiState.value.productById(productId)
+        val safeColor = if (product?.categoryId?.supportsColorSelection == true) color else ""
         localState.value = localState.value.copy(
             overlayStack = localState.value.overlayStack + OverlayScreen.DirectWhatsAppOrder(
                 productId = productId,
                 variant = variant,
-                color = color,
+                color = safeColor,
                 qty = qty
             )
         )
@@ -891,12 +886,6 @@ class StoreViewModel(
     fun openOrderTracking() {
         localState.value = localState.value.copy(
             overlayStack = localState.value.overlayStack + OverlayScreen.OrderTracking
-        )
-    }
-
-    fun openLoyalty() {
-        localState.value = localState.value.copy(
-            overlayStack = localState.value.overlayStack + OverlayScreen.Loyalty
         )
     }
 
@@ -978,22 +967,6 @@ class StoreViewModel(
                 true
             }
             else -> false
-        }
-    }
-
-    // Loyalty
-    fun selectLoyaltyRedemption(points: Int) {
-        val balance = uiState.value.loyaltySummary.balance.toInt()
-        if (points > 0 && points > balance) {
-            _toastMessage.tryEmit("رصيدك الحالي لا يكفي لهذا الخصم")
-            return
-        }
-        localState.value = localState.value.copy(selectedLoyaltyPoints = points)
-        if (points > 0) {
-            val discount = LoyaltyRules.rewardOptions.firstOrNull { it.pointsRequired == points }?.discountEgp ?: 0.0
-            _toastMessage.tryEmit("تم تفعيل خصم ${discount.toInt()} ج.م مقابل $points نقطة!")
-        } else {
-            _toastMessage.tryEmit("تم إلغاء استبدال النقاط")
         }
     }
 
@@ -1096,7 +1069,11 @@ class StoreViewModel(
     // Cart & Favorites
     fun addToCart(product: Product, variant: String? = null, color: String? = null, qty: Int = 1) {
         val chosenVariant = variant ?: product.variants.firstOrNull() ?: "قياسي"
-        val chosenColor = color ?: product.colors.firstOrNull() ?: ""
+        val chosenColor = if (product.categoryId.supportsColorSelection) {
+            color ?: product.colors.firstOrNull() ?: ""
+        } else {
+            ""
+        }
         viewModelScope.launch {
             repository.addToCart(product.id, chosenVariant, chosenColor, qty)
             _toastMessage.tryEmit("تمت إضافة \"${product.title}\" إلى السلة")
@@ -1225,12 +1202,13 @@ class StoreViewModel(
 
         val orderNo = "FSN-${(1000..9999).random()}"
         val promoAppliedCode = if (current.promoApplied) current.promoCode.trim().uppercase() else ""
-        val totalDiscount = current.discountAmount + current.loyaltyDiscountAmount
-        val redeemedPts = current.effectiveLoyaltyPoints
-        val loyaltyDisc = current.loyaltyDiscountAmount
-        val earnedPts = current.estimatedPointsEarned
+        val totalDiscount = current.discountAmount
         val summary = current.cartEntries.joinToString("\n") {
-            val extra = if (it.cloudItem.selectedColor.isNotBlank()) " (${it.cloudItem.selectedVariant}/${it.cloudItem.selectedColor})" else " (${it.cloudItem.selectedVariant})"
+            val extra = if (it.cloudItem.selectedColor.isNotBlank() && it.product.categoryId.supportsColorSelection) {
+                " (${it.cloudItem.selectedVariant}/${it.cloudItem.selectedColor})"
+            } else {
+                " (${it.cloudItem.selectedVariant})"
+            }
             "• ${it.product.title}$extra ×${it.quantity}"
         }
         val whatsAppMessage = buildOrderWhatsAppMessage(
@@ -1265,27 +1243,23 @@ class StoreViewModel(
                 itemCount = current.cartItemCount,
                 itemsSummary = summary,
                 status = "PENDING",
-                clearCartAfter = true,
-                loyaltyPointsRedeemed = redeemedPts,
-                loyaltyDiscountAmount = loyaltyDisc,
-                loyaltyPointsEarned = earnedPts
+                clearCartAfter = true
             )
             localState.value = localState.value.copy(
                 isSubmitting = false,
                 promoApplied = false,
                 promoCode = "",
                 promoError = null,
-                selectedLoyaltyPoints = 0,
                 deliveryNotes = ""
             )
             _instantAlert.tryEmit(
                 InstantAlertEvent(
                     channelId = StoreNotificationHelper.CHANNEL_ORDER_UPDATES,
                     title = "تم تأكيد طلبك #$orderNo",
-                    body = "حالة الطلب: قيد المعالجة • تم إضافة $earnedPts نقطة ولاء لحسابك!"
+                    body = "حالة الطلب: قيد المعالجة وسيتم تجهيزه للتوصيل سريعاً."
                 )
             )
-            _toastMessage.tryEmit("تم تأكيد طلبك وإضافة $earnedPts نقطة ولاء!")
+            _toastMessage.tryEmit("تم تأكيد طلبك بنجاح!")
             onSuccess(orderNo, whatsAppMessage)
         }
     }
@@ -1413,7 +1387,7 @@ class StoreViewModel(
                 artType = artType,
                 imagePath = imagePath,
                 variants = variants,
-                colors = colors,
+                colors = if (categoryId.supportsColorSelection) colors else emptyList(),
                 featuredOffer = featuredOffer,
                 bestSeller = bestSeller,
                 isVisible = isVisible,
@@ -1713,8 +1687,7 @@ fun computeMerchantSummaries(products: List<Product>): List<MerchantSummary> =
         .sortedByDescending { it.productCount }
 
 fun computeCustomerSummaries(
-    orders: List<CloudOrder>,
-    loyaltyBalance: Long
+    orders: List<CloudOrder>
 ): List<CustomerSummary> =
     orders
         .groupBy { order ->
@@ -1729,8 +1702,7 @@ fun computeCustomerSummaries(
                 address = latest.deliveryAddress,
                 orderCount = group.size,
                 totalSpent = group.sumOf { it.totalAmount },
-                lastOrderAtMillis = latest.createdAt?.toDate()?.time ?: 0L,
-                loyaltyPoints = loyaltyBalance
+                lastOrderAtMillis = latest.createdAt?.toDate()?.time ?: 0L
             )
         }
         .sortedByDescending { it.totalSpent }

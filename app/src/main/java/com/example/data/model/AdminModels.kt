@@ -110,8 +110,7 @@ data class CustomerSummary(
     val address: String,
     val orderCount: Int,
     val totalSpent: Double,
-    val lastOrderAtMillis: Long,
-    val loyaltyPoints: Long
+    val lastOrderAtMillis: Long
 )
 
 const val APPROVED_SUPER_ADMIN_EMAIL = "ahmdmhmdqranyu@gmail.com"

@@ -84,19 +84,18 @@ fun DiscountBannerCarousel(
             .testTag("discount_banner_carousel")
     ) {
         // 3D bottom bevel depth lip
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = BeigeLip,
+        Box(
             modifier = Modifier
                 .matchParentSize()
-                .offset(y = 4.dp)
-        ) {}
+                .offset(y = 3.dp)
+                .background(BeigeLip, RoundedCornerShape(24.dp))
+        )
 
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = BeigeSurface,
-            shadowElevation = 14.dp,
-            border = androidx.compose.foundation.BorderStroke(4.dp, BeigeBorder),
+            shadowElevation = 3.dp,
+            border = androidx.compose.foundation.BorderStroke(3.dp, BeigeBorder),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(148.dp)

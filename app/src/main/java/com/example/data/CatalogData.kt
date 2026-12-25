@@ -272,7 +272,7 @@ object CatalogData {
             reviewCount = 142,
             artType = ProductArtType.PHARMACY_VITAMINS,
             variants = listOf("30 كبسولة", "60 كبسولة", "90 كبسولة"),
-            colors = listOf("أبيض"),
+            colors = emptyList(),
             isFeaturedOffer = true,
             isBestSeller = true
         ),
@@ -288,7 +288,7 @@ object CatalogData {
             reviewCount = 89,
             artType = ProductArtType.PHARMACY_BOTTLE,
             variants = listOf("شريط 10 أقراص", "علبة 20 قرص"),
-            colors = listOf("أبيض")
+            colors = emptyList()
         ),
         Product(
             id = "ph_3",
@@ -303,7 +303,7 @@ object CatalogData {
             reviewCount = 67,
             artType = ProductArtType.PHARMACY_CREAM,
             variants = listOf("100 مل", "250 مل"),
-            colors = listOf("أخضر", "أبيض")
+            colors = emptyList()
         ),
         Product(
             id = "ph_4",
@@ -318,7 +318,7 @@ object CatalogData {
             reviewCount = 53,
             artType = ProductArtType.PHARMACY_BOTTLE,
             variants = listOf("30 قرص", "60 قرص"),
-            colors = listOf("برتقالي", "أبيض")
+            colors = emptyList()
         ),
 
         // Food & Drink
@@ -335,7 +335,7 @@ object CatalogData {
             reviewCount = 318,
             artType = ProductArtType.FOOD_BURGER,
             variants = listOf("عادي", "حار", "وجبة عائلية"),
-            colors = listOf("برتقالي"),
+            colors = emptyList(),
             isFeaturedOffer = true,
             isBestSeller = true
         ),
@@ -352,7 +352,7 @@ object CatalogData {
             reviewCount = 204,
             artType = ProductArtType.FOOD_PIZZA,
             variants = listOf("وسط", "كبير", "أطراف جبنة"),
-            colors = listOf("برتقالي")
+            colors = emptyList()
         ),
         Product(
             id = "fd_3",
@@ -367,7 +367,7 @@ object CatalogData {
             reviewCount = 125,
             artType = ProductArtType.FOOD_JUICE,
             variants = listOf("330 مل", "500 مل", "1 لتر"),
-            colors = listOf("برتقالي")
+            colors = emptyList()
         ),
         Product(
             id = "fd_4",
@@ -381,7 +381,7 @@ object CatalogData {
             reviewCount = 74,
             artType = ProductArtType.FOOD_BURGER,
             variants = listOf("صغير", "كبير"),
-            colors = listOf("أخضر")
+            colors = emptyList()
         ),
 
         // Clothes (rich size + color diversity for advanced filtering!)
@@ -685,7 +685,7 @@ object CatalogData {
             reviewCount = 91,
             artType = ProductArtType.DETERGENT_LIQUID,
             variants = listOf("1.5 لتر", "3 لتر", "5 لتر"),
-            colors = listOf("أزرق"),
+            colors = emptyList(),
             stockQty = 30,
             isFeaturedOffer = true,
             isBestSeller = true
@@ -703,7 +703,7 @@ object CatalogData {
             reviewCount = 112,
             artType = ProductArtType.DETERGENT_LIQUID,
             variants = listOf("750 مل", "1.5 لتر"),
-            colors = listOf("أخضر", "أبيض"),
+            colors = emptyList(),
             stockQty = 45
         ),
         Product(
@@ -718,7 +718,7 @@ object CatalogData {
             reviewCount = 54,
             artType = ProductArtType.DETERGENT_SPRAY,
             variants = listOf("500 مل", "1 لتر"),
-            colors = listOf("أزرق", "أبيض"),
+            colors = emptyList(),
             stockQty = 28
         ),
         Product(
@@ -734,7 +734,7 @@ object CatalogData {
             reviewCount = 67,
             artType = ProductArtType.DETERGENT_POWDER,
             variants = listOf("2 كيلو", "4 كيلو"),
-            colors = listOf("أبيض", "أزرق"),
+            colors = emptyList(),
             stockQty = 20
         ),
 

@@ -98,8 +98,9 @@ fun ProductDetailScreen(
     var selectedVariant by remember(product.id) {
         mutableStateOf(product.variants.firstOrNull() ?: "قياسي")
     }
+    val supportsColors = product.categoryId.supportsColorSelection && product.colors.isNotEmpty()
     var selectedColor by remember(product.id) {
-        mutableStateOf(product.colors.firstOrNull() ?: "")
+        mutableStateOf(if (supportsColors) product.colors.firstOrNull().orEmpty() else "")
     }
     var quantity by remember(product.id) { mutableIntStateOf(1) }
 
@@ -350,7 +351,7 @@ fun ProductDetailScreen(
                         }
                     }
 
-                    if (product.colors.isNotEmpty()) {
+                    if (supportsColors) {
                         Text("اختر اللون", style = MaterialTheme.typography.titleMedium)
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -492,7 +493,7 @@ fun ProductDetailScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Button(
-                                onClick = { onOrderNowWhatsApp(selectedVariant, selectedColor, quantity) },
+                                onClick = { onOrderNowWhatsApp(selectedVariant, if (supportsColors) selectedColor else "", quantity) },
                                 shape = RoundedCornerShape(16.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = BrandOrange,
@@ -506,7 +507,7 @@ fun ProductDetailScreen(
                                 Text("اطلب الآن", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.5.sp), maxLines = 1)
                             }
                             OutlinedButton(
-                                onClick = { onAddToCart(selectedVariant, selectedColor, quantity) },
+                                onClick = { onAddToCart(selectedVariant, if (supportsColors) selectedColor else "", quantity) },
                                 shape = RoundedCornerShape(16.dp),
                                 border = BorderStroke(1.3.dp, BrandOrange),
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = BrandOrange),

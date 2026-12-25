@@ -237,7 +237,7 @@ fun NotificationsScreen(
                             shape = RoundedCornerShape(12.dp),
                             colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = BrandOrange),
                             modifier = Modifier
-                                .height(44.dp)
+                                .height(48.dp)
                                 .testTag("enable_notifications_button")
                         ) {
                             Text("تفعيل", fontWeight = FontWeight.Bold)
@@ -297,8 +297,7 @@ fun NotificationsScreen(
             val filters = listOf(
                 "ALL" to "الكل",
                 "ORDER" to "تحديثات الطلبات",
-                "OFFER" to "العروض اليومية",
-                "LOYALTY" to "نقاط الولاء"
+                "OFFER" to "العروض اليومية"
             )
             items(filters) { (key, label) ->
                 val isSelected = selectedType == key
@@ -323,12 +322,10 @@ fun NotificationsScreen(
                 items(filteredCloud, key = { it.id }) { item ->
                     val (bgTint, iconTint) = when (item.type) {
                         "ORDER" -> com.example.ui.theme.InfoBlueSoft to com.example.ui.theme.InfoBlue
-                        "LOYALTY" -> com.example.ui.theme.BrandGoldSoft to com.example.ui.theme.BrandOrangeDeep
                         else -> MaterialTheme.colorScheme.primaryContainer to BrandOrange
                     }
                     val typeLabel = when (item.type) {
                         "ORDER" -> "تحديث طلب"
-                        "LOYALTY" -> "مكافأة ولاء"
                         else -> "عرض يومي"
                     }
                     val dateText = androidx.compose.runtime.remember(item.createdAt) {

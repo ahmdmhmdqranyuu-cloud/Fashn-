@@ -1,6 +1,7 @@
 package com.example.data.cloud
 
 import android.content.Context
+import android.util.Log
 import androidx.annotation.Keep
 import com.example.R
 import com.example.data.model.AdminRole
@@ -12,6 +13,7 @@ import com.example.data.model.ProductArtType
 import com.example.data.model.StoreSubcategory
 import com.example.data.model.TransportService
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -217,10 +219,49 @@ class CloudCatalogRepository(
     private val auth: FirebaseAuth = Firebase.auth
 ) {
     constructor(context: Context) : this(
-        FirebaseFirestore.getInstance(
-            context.applicationContext.getString(R.string.firestore_database_id)
-        )
+        initFirestoreSafely(context.applicationContext)
     )
+
+    companion object {
+        private const val TAG = "CloudCatalogRepo"
+
+        private fun ensureFirebaseInitialized(appContext: Context) {
+            if (FirebaseApp.getApps(appContext).isEmpty()) {
+                val app = FirebaseApp.initializeApp(appContext)
+                if (app == null) {
+                    val hasAppId = appContext.resources.getIdentifier(
+                        "google_app_id",
+                        "string",
+                        appContext.packageName
+                    ) != 0
+                    val msg = if (!hasAppId) {
+                        "ملف إعدادات Firebase (google-services.json) غير مدمج في نسخة الـ APK هذه."
+                    } else {
+                        "تعذر تهيئة Firebase على هذا الجهاز."
+                    }
+                    throw IllegalStateException(msg)
+                }
+            }
+        }
+
+        private fun initFirestoreSafely(appContext: Context): FirebaseFirestore {
+            ensureFirebaseInitialized(appContext)
+            val dbId = appContext.getString(R.string.firestore_database_id)
+            if (dbId.isBlank()) {
+                throw IllegalStateException("معرّف قاعدة البيانات السحابية غير موجود في إعدادات التطبيق.")
+            }
+            return FirebaseFirestore.getInstance(dbId)
+        }
+
+        fun createSafely(context: Context): Pair<CloudCatalogRepository?, String?> {
+            return try {
+                CloudCatalogRepository(context) to null
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to initialize CloudCatalogRepository", e)
+                null to (e.message ?: "تعذر تهيئة الخدمات السحابية في هذه النسخة.")
+            }
+        }
+    }
 
     private fun requireUserId(): String =
         auth.currentUser?.uid

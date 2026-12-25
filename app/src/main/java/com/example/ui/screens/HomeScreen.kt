@@ -28,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -112,16 +113,22 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     onLocationClick: () -> Unit = {}
 ) {
-    val featuredOffers = uiState.allProducts.filter { it.isFeaturedOffer }
-    val bestSellers = uiState.allProducts.filter { it.isBestSeller }
-    val categoriesById = CatalogData.categories.associateBy { it.id }
-    val gridRows = ExactMockupGridSlots.chunked(4)
+    val featuredOffers = remember(uiState.allProducts) {
+        uiState.allProducts.filter { it.isFeaturedOffer }
+    }
+    val bestSellerPairs = remember(uiState.allProducts) {
+        uiState.allProducts.filter { it.isBestSeller }.chunked(2)
+    }
+    val categoriesById = remember { CatalogData.categories.associateBy { it.id } }
+    val gridRows = remember { ExactMockupGridSlots.chunked(4) }
 
-    val shortLocation = uiState.deliveryAddress
-        .substringBefore("-")
-        .substringBefore("،")
-        .trim()
-        .ifBlank { "الفشن" }
+    val shortLocation = remember(uiState.deliveryAddress) {
+        uiState.deliveryAddress
+            .substringBefore("-")
+            .substringBefore("،")
+            .trim()
+            .ifBlank { "الفشن" }
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -282,18 +289,17 @@ fun HomeScreen(
                         .padding(horizontal = 14.dp, vertical = 3.dp)
                         .padding(bottom = 3.dp)
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = BeigeLipTeal,
+                    Box(
                         modifier = Modifier
                             .matchParentSize()
-                            .offset(y = 3.5.dp)
-                    ) {}
+                            .offset(y = 3.dp)
+                            .background(BeigeLipTeal, RoundedCornerShape(20.dp))
+                    )
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = BeigeSurface,
-                        border = BorderStroke(3.dp, BeigeBorder),
-                        shadowElevation = 10.dp,
+                        border = BorderStroke(2.5.dp, BeigeBorder),
+                        shadowElevation = 2.dp,
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(20.dp))
@@ -372,7 +378,7 @@ fun HomeScreen(
                 )
             }
 
-            items(bestSellers.chunked(2), key = { row -> "bs_" + row.joinToString("_") { it.id } }) { pair ->
+            items(bestSellerPairs, key = { row -> "bs_" + row.joinToString("_") { it.id } }) { pair ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

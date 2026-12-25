@@ -76,7 +76,7 @@ object CloudImageStorageHelper {
                 e.message?.contains("403", ignoreCase = true) == true ||
                     e.message?.contains("permission", ignoreCase = true) == true ||
                     e.message?.contains("unauthorized", ignoreCase = true) == true ->
-                    "تعذر رفع الصورة: لا توجد صلاحية للرفع. تأكد من تسجيل الدخول بحساب المدير العام وتفعيل Firebase Storage."
+                    "تعذر رفع الصورة: لا توجد صلاحية للرفع. تأكد من تسجيل الدخول بحساب معتمد وتفعيل Firebase Storage."
                 e.message?.contains("404", ignoreCase = true) == true ||
                     e.message?.contains("not exist", ignoreCase = true) == true ||
                     e.message?.contains("bucket", ignoreCase = true) == true ->

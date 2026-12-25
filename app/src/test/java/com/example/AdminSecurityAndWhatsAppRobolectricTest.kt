@@ -5,11 +5,12 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.semantics.SemanticsActions
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
@@ -337,5 +338,191 @@ class AdminSecurityAndWhatsAppRobolectricTest {
         composeTestRule.onNodeWithTag("admin_save_whatsapp_button")
             .performClick()
         assertEquals("+20 109 876 5432", savedRaw)
+    }
+
+    @Test
+    fun adminGatePasscode_unlocksSecondStepOnly_withoutGrantingAdminSession() {
+        val vm = com.example.ui.StoreViewModel(repo)
+        var latestState = StoreUiState()
+        composeTestRule.setContent {
+            val state = vm.uiState.collectAsStateWithLifecycle().value
+            latestState = state
+        }
+        composeTestRule.runOnIdle {
+            vm.openAdminPasswordDialog()
+        }
+        composeTestRule.waitForIdle()
+        assertFalse(latestState.adminPasscodeUnlocked)
+        assertTrue(latestState.adminSession == null)
+
+        var wrongAccepted = true
+        composeTestRule.runOnIdle {
+            wrongAccepted = vm.submitAdminGatePasscode("wrong_pass")
+        }
+        composeTestRule.waitForIdle()
+        assertFalse(wrongAccepted)
+        assertFalse(latestState.adminPasscodeUnlocked)
+        assertTrue(latestState.adminSession == null)
+
+        var rightAccepted = false
+        composeTestRule.runOnIdle {
+            rightAccepted = vm.submitAdminGatePasscode("ahmdmhmd")
+        }
+        assertTrue(rightAccepted)
+        composeTestRule.waitForIdle()
+        // Wait briefly for Room's initial async snapshot emission in JVM Robolectric
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (!latestState.adminPasscodeUnlocked && System.currentTimeMillis() < deadline) {
+            Thread.sleep(25L)
+            composeTestRule.mainClock.advanceTimeByFrame()
+            composeTestRule.waitForIdle()
+        }
+        assertTrue(
+            "Expected adminPasscodeUnlocked=true (profileLoaded=${latestState.profileLoaded}, showDialog=${latestState.showAdminPasswordDialog})",
+            latestState.adminPasscodeUnlocked
+        )
+        // Session MUST remain null until Google Sign-In + Cloud Sync succeed
+        assertTrue(latestState.adminSession == null)
+
+        composeTestRule.runOnIdle {
+            vm.dismissAdminPasswordDialog()
+        }
+        composeTestRule.waitForIdle()
+        assertFalse(latestState.adminPasscodeUnlocked)
+    }
+
+    @Test
+    fun checkoutScreen_confirmButtonSaysConfirmOrder_andHasNoSecondSendButton() {
+        val product = CatalogData.products.first()
+        val state = StoreUiState(
+            cartEntries = listOf(
+                com.example.ui.CartEntry(
+                    cloudItem = com.example.data.cloud.CloudCartItem(
+                        key = "k1",
+                        productId = product.id,
+                        quantity = 1L
+                    ),
+                    product = product
+                )
+            )
+        )
+        var capturedProductsCount = 0
+        var capturedMessage = ""
+        val secondProduct = CatalogData.products.first { it.id != product.id }
+        val multiState = state.copy(
+            cartEntries = listOf(
+                com.example.ui.CartEntry(
+                    cloudItem = com.example.data.cloud.CloudCartItem(
+                        key = "k1",
+                        productId = product.id,
+                        quantity = 1L
+                    ),
+                    product = product
+                ),
+                com.example.ui.CartEntry(
+                    cloudItem = com.example.data.cloud.CloudCartItem(
+                        key = "k2",
+                        productId = secondProduct.id,
+                        quantity = 2L
+                    ),
+                    product = secondProduct
+                )
+            )
+        )
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                AlfashnStoreTheme {
+                    com.example.ui.screens.CheckoutScreen(
+                        uiState = multiState,
+                        onBack = {},
+                        onCustomerNameChange = {},
+                        onCustomerPhoneChange = {},
+                        onAddressChange = {},
+                        onNotesChange = {},
+                        onPaymentMethodChange = {},
+                        onPromoChange = {},
+                        onApplyPromo = {},
+                        onClearPromo = {},
+                        onSubmitOrder = { onSuccess -> onSuccess("FSN-7777", "رسالة طلب") },
+                        onSendWhatsAppMessage = { msg, products ->
+                            capturedMessage = msg
+                            capturedProductsCount = products.size
+                        },
+                        onGoToOrderTracking = {}
+                    )
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithTag("checkout_confirm_button")
+            .assertIsDisplayed()
+            .assertTextContains("تأكيد الطلب", substring = true)
+        composeTestRule.onNodeWithTag("checkout_send_whatsapp_button").assertDoesNotExist()
+        composeTestRule.onNodeWithText("نقاط الولاء", substring = true).assertDoesNotExist()
+
+        composeTestRule.onNodeWithTag("checkout_confirm_button").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("رسالة طلب", capturedMessage)
+        assertEquals(2, capturedProductsCount)
+    }
+
+    @Test
+    fun buildWhatsAppMultiImageIntent_attachesAllStreamsAndTextAndReadPermission() {
+        val uri1 = Uri.parse("content://${context.packageName}.fileprovider/shared_images/p1.jpg")
+        val uri2 = Uri.parse("content://${context.packageName}.fileprovider/shared_images/p2.jpg")
+        val intent = ProductShareHelper.buildWhatsAppMultiImageIntent(
+            context = context,
+            imageUris = listOf(uri1, uri2),
+            message = "طلب سلة جديد",
+            targetNumber = "+20 155 486 7720"
+        )
+
+        assertEquals(Intent.ACTION_SEND_MULTIPLE, intent.action)
+        assertEquals("image/jpeg", intent.type)
+        assertEquals("طلب سلة جديد", intent.getStringExtra(Intent.EXTRA_TEXT))
+        assertEquals("201554867720@s.whatsapp.net", intent.getStringExtra("jid"))
+        @Suppress("DEPRECATION")
+        val streams = intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
+        assertNotNull(streams)
+        assertEquals(listOf(uri1, uri2), streams)
+        assertEquals(2, intent.clipData?.itemCount)
+        assertTrue((intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0)
+    }
+
+    @Test
+    fun productDetailScreen_hidesColorPickerForFoodAndPharmacy_showsForClothes() {
+        assertFalse(CategoryId.FOOD.supportsColorSelection)
+        assertFalse(CategoryId.PHARMACY.supportsColorSelection)
+        assertFalse(CategoryId.DETERGENTS.supportsColorSelection)
+        assertTrue(CategoryId.CLOTHES.supportsColorSelection)
+
+        val foodProduct = CatalogData.products.first { it.categoryId == CategoryId.FOOD }
+            .copy(colors = listOf("أحمر", "برتقالي")) // Even if stale colors exist, UI must hide picker
+        val clothesProduct = CatalogData.products.first { it.categoryId == CategoryId.CLOTHES }
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                AlfashnStoreTheme {
+                    ProductDetailScreen(
+                        product = foodProduct,
+                        isFavorite = false,
+                        reviews = emptyList(),
+                        currentUserId = "u1",
+                        isSubmittingReview = false,
+                        onBack = {},
+                        onToggleFavorite = {},
+                        onAddToCart = { _, _, _ -> },
+                        onOrderNowWhatsApp = { _, _, _ -> },
+                        onSubmitReview = { _, _, _ -> },
+                        onDeleteReview = {}
+                    )
+                }
+            }
+        }
+        composeTestRule.onNodeWithText("اختر اللون").assertDoesNotExist()
+        assertTrue(clothesProduct.colors.isNotEmpty())
+        assertTrue(CatalogData.products.filter { it.categoryId == CategoryId.PHARMACY }.all { it.colors.isEmpty() })
+        assertTrue(CatalogData.products.filter { it.categoryId == CategoryId.FOOD }.all { it.colors.isEmpty() })
+        assertTrue(CatalogData.products.filter { it.categoryId == CategoryId.DETERGENTS }.all { it.colors.isEmpty() })
     }
 }
