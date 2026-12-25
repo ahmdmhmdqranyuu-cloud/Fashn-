@@ -30,23 +30,38 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import android.net.Uri
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.AdminPanelSettings
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DirectionsBus
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.LocalOffer
+import androidx.compose.material.icons.rounded.Phone
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -100,19 +115,24 @@ import com.example.ui.theme.BadgeRed
 import com.example.ui.theme.BrandOrange
 import com.example.ui.theme.BrandOrangeDeep
 import com.example.ui.theme.SuccessGreen
+import com.example.util.CloudImageStorageHelper
 import com.example.util.ImageStorageHelper
+import com.example.util.formatWhatsAppDisplay
+import com.example.util.normalizeWhatsAppNumber
 import kotlinx.coroutines.launch
+import java.util.UUID
 
-private enum class AdminSectionTab(val label: String, val tag: String) {
-    DASHBOARD("الرئيسية", "admin_tab_dashboard"),
-    PRODUCTS("المنتجات", "admin_tab_products"),
-    DISCOUNTS("الخصومات", "admin_tab_discounts"),
-    SUBCATEGORIES("الأقسام الفرعية", "admin_tab_subcategories"),
-    TRANSPORT("المواصلات", "admin_tab_transport"),
-    ORDERS("الطلبات", "admin_tab_orders"),
-    CUSTOMERS("العملاء", "admin_tab_customers"),
-    MERCHANTS("التجار", "admin_tab_merchants"),
-    MANAGERS("المديرين", "admin_tab_managers")
+private enum class AdminSectionTab(val label: String, val tag: String, val icon: ImageVector) {
+    DASHBOARD("الرئيسية", "admin_tab_dashboard", Icons.Rounded.Dashboard),
+    PRODUCTS("المنتجات", "admin_tab_products", Icons.Rounded.Inventory2),
+    DISCOUNTS("الخصومات", "admin_tab_discounts", Icons.Rounded.LocalOffer),
+    SUBCATEGORIES("الأقسام الفرعية", "admin_tab_subcategories", Icons.Rounded.Category),
+    TRANSPORT("المواصلات", "admin_tab_transport", Icons.Rounded.DirectionsBus),
+    ORDERS("الطلبات", "admin_tab_orders", Icons.AutoMirrored.Rounded.ReceiptLong),
+    CUSTOMERS("العملاء", "admin_tab_customers", Icons.Rounded.Group),
+    MERCHANTS("التجار", "admin_tab_merchants", Icons.Rounded.Storefront),
+    WHATSAPP("واتساب", "admin_tab_whatsapp", Icons.Rounded.Phone),
+    MANAGERS("المديرين", "admin_tab_managers", Icons.Rounded.AdminPanelSettings)
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -139,6 +159,10 @@ fun ProductManagementScreen(
         isVisible: Boolean,
         subcategoryId: String?,
         requiresPrescription: Boolean,
+        imageUrl: String?,
+        whatsappNumber: String?,
+        clearImageUrl: Boolean,
+        clearWhatsappNumber: Boolean,
         onSaved: () -> Unit
     ) -> Unit,
     onToggleVisibility: (Product, Boolean) -> Unit,
@@ -154,12 +178,33 @@ fun ProductManagementScreen(
     onDeleteManager: (String) -> Unit = {},
     onAdvanceOrderStatus: (CloudOrder) -> Unit = {},
     onOpenOrderWhatsApp: (CloudOrder) -> Unit = {},
+    onSaveDefaultWhatsApp: (rawNumber: String, onResult: (Boolean, String) -> Unit) -> Unit = { _, cb -> cb(true, "") },
     onCloudAuthChanged: (Boolean) -> Unit = {},
     onTriggerCloudSync: () -> Unit = {},
     onLogoutAdmin: () -> Unit = onBack,
     modifier: Modifier = Modifier
 ) {
-    val session = uiState.adminSession ?: AdminSession.superAdmin()
+    // Defense-in-depth: never render admin data if no authenticated & synced session exists
+    val session = uiState.adminSession
+    if (session == null) {
+        BackHandler(onBack = onBack)
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .testTag("admin_locked_guard"),
+            contentAlignment = Alignment.Center
+        ) {
+            EmptyStateView(
+                icon = Icons.Rounded.Shield,
+                title = "لوحة الإدارة مغلقة",
+                subtitle = "يرجى تسجيل دخول المدير المعتمد ومزامنة الحساب أولاً للوصول إلى بيانات الإدارة.",
+                actionText = "العودة",
+                onAction = onBack
+            )
+        }
+        return
+    }
     val allowedTabs = remember(session) {
         buildList {
             add(AdminSectionTab.DASHBOARD)
@@ -172,6 +217,7 @@ fun ProductManagementScreen(
                 add(AdminSectionTab.CUSTOMERS)
             }
             add(AdminSectionTab.MERCHANTS)
+            if (session.isSuperAdmin) add(AdminSectionTab.WHATSAPP)
             if (session.canManageAdmins) add(AdminSectionTab.MANAGERS)
         }
     }
@@ -314,8 +360,10 @@ fun ProductManagementScreen(
                     )
                 }
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.primaryContainer,
+                    border = BorderStroke(1.5.dp, com.example.ui.theme.BeigeBorder),
+                    shadowElevation = 3.dp,
                     modifier = Modifier.padding(end = 2.dp)
                 ) {
                     Row(
@@ -353,6 +401,14 @@ fun ProductManagementScreen(
                     FilterChip(
                         selected = isSelected,
                         onClick = { selectedTab = tab },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = null,
+                                tint = if (isSelected) com.example.ui.theme.BeigeOnAccent else BrandOrangeDeep,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
                         label = {
                             Text(
                                 text = tab.label,
@@ -368,7 +424,7 @@ fun ProductManagementScreen(
                         border = FilterChipDefaults.filterChipBorder(
                             enabled = true,
                             selected = isSelected,
-                            borderColor = if (isSelected) BrandOrange else MaterialTheme.colorScheme.outline
+                            borderColor = if (isSelected) com.example.ui.theme.BeigeBorder else MaterialTheme.colorScheme.outline
                         ),
                         modifier = Modifier.testTag(tab.tag)
                     )
@@ -386,6 +442,10 @@ fun ProductManagementScreen(
                             }
                         },
                         onTriggerCloudSync = onTriggerCloudSync,
+                        onOpenLowStockProducts = {
+                            productSort = AdminProductSort.STOCK_ASC
+                            selectedTab = AdminSectionTab.PRODUCTS
+                        },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -581,6 +641,14 @@ fun ProductManagementScreen(
                     )
                 }
 
+                AdminSectionTab.WHATSAPP -> {
+                    AdminWhatsAppSettingsTab(
+                        uiState = uiState,
+                        onSaveDefaultWhatsApp = onSaveDefaultWhatsApp,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
                 AdminSectionTab.MANAGERS -> {
                     AdminManagersTab(
                         uiState = uiState,
@@ -604,7 +672,7 @@ fun ProductManagementScreen(
             allowedCategories = allowedCategories.map { it.id },
             isSubmitting = uiState.isSubmitting,
             onDismiss = { showEditor = false },
-            onSave = { cat, title, subtitle, desc, merchant, price, oldPrice, stock, art, imagePath, variants, colors, featured, best, isVisible, subcategoryId, requiresPrescription ->
+            onSave = { cat, title, subtitle, desc, merchant, price, oldPrice, stock, art, imagePath, imageUrl, clearImageUrl, whatsappNumber, clearWhatsapp, variants, colors, featured, best, isVisible, subcategoryId, requiresPrescription ->
                 onSaveProduct(
                     editingProduct?.id,
                     cat,
@@ -623,7 +691,11 @@ fun ProductManagementScreen(
                     best,
                     isVisible,
                     subcategoryId,
-                    requiresPrescription
+                    requiresPrescription,
+                    imageUrl,
+                    whatsappNumber,
+                    clearImageUrl,
+                    clearWhatsapp
                 ) {
                     showEditor = false
                 }
@@ -710,7 +782,8 @@ private fun ManagedProductRow(
                     ProductArtwork(
                         artType = product.artType,
                         contentDescription = product.title,
-                        imagePath = product.imagePath
+                        imagePath = product.imagePath,
+                        imageUrl = product.imageUrl
                     )
                 }
 
@@ -822,6 +895,10 @@ private fun ProductEditorSheet(
         stockQty: Int,
         artType: ProductArtType,
         imagePath: String?,
+        imageUrl: String?,
+        clearImageUrl: Boolean,
+        whatsappNumber: String?,
+        clearWhatsappNumber: Boolean,
         variants: List<String>,
         colors: List<String>,
         featuredOffer: Boolean,
@@ -854,6 +931,15 @@ private fun ProductEditorSheet(
     var oldPriceText by remember(initial) { mutableStateOf(initial?.oldPrice?.toInt()?.toString() ?: "") }
     var stockText by remember(initial) { mutableStateOf(initial?.stockQty?.toString() ?: "15") }
     var imagePath by remember(initial) { mutableStateOf(initial?.imagePath) }
+    var imageUrl by remember(initial) { mutableStateOf(initial?.imageUrl) }
+    var clearImageUrl by remember(initial) { mutableStateOf(false) }
+    var lastPickedUri by remember(initial) { mutableStateOf<Uri?>(null) }
+    var isUploadingImage by remember(initial) { mutableStateOf(false) }
+    var imageUploadError by remember(initial) { mutableStateOf<String?>(null) }
+    var whatsappInput by remember(initial) { mutableStateOf(initial?.whatsappNumber.orEmpty()) }
+    val draftProductKey = remember(initial) {
+        initial?.id?.takeIf { it.isNotBlank() } ?: "custom_${UUID.randomUUID().toString().take(8)}"
+    }
     var selectedSizes by remember(initial) {
         mutableStateOf(initial?.variants?.toSet() ?: setOf("M", "L", "XL"))
     }
@@ -893,18 +979,34 @@ private fun ProductEditorSheet(
         CategoryId.MAINTENANCE -> ProductArtType.MAINTENANCE_ART
     }
 
+    fun uploadSelectedImage(uri: Uri) {
+        lastPickedUri = uri
+        isUploadingImage = true
+        imageUploadError = null
+        formError = null
+        scope.launch {
+            val res = CloudImageStorageHelper.uploadProductImage(
+                context = context,
+                localUri = uri,
+                productId = draftProductKey
+            )
+            isUploadingImage = false
+            res.onSuccess { remoteUrl ->
+                imageUrl = remoteUrl
+                imagePath = null
+                clearImageUrl = false
+                imageUploadError = null
+            }.onFailure { err ->
+                imageUploadError = err.localizedMessage ?: "فشل رفع الصورة إلى التخزين السحابي"
+            }
+        }
+    }
+
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            scope.launch {
-                val savedPath = ImageStorageHelper.copyUriToInternalStorage(context, uri)
-                if (savedPath != null) {
-                    imagePath = savedPath
-                } else {
-                    formError = "تعذر حفظ الصورة المختارة، جرّب صورة أخرى"
-                }
-            }
+            uploadSelectedImage(uri)
         }
     }
 
@@ -926,7 +1028,7 @@ private fun ProductEditorSheet(
                 style = MaterialTheme.typography.headlineSmall
             )
 
-            // Photo Picker Section
+            // Cloud Photo Picker & Upload Section
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -936,13 +1038,31 @@ private fun ProductEditorSheet(
                     modifier = Modifier
                         .size(84.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center
                 ) {
                     ProductArtwork(
                         artType = defaultArtForCategory,
                         contentDescription = title.ifBlank { "صورة المنتج" },
-                        imagePath = imagePath
+                        imagePath = if (clearImageUrl) null else imagePath,
+                        imageUrl = if (clearImageUrl) null else imageUrl
                     )
+                    if (isUploadingImage) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.45f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(
+                                color = com.example.ui.theme.BeigeOnAccent,
+                                strokeWidth = 2.5.dp,
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .testTag("editor_image_uploading_indicator")
+                            )
+                        }
+                    }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
                     OutlinedButton(
@@ -951,6 +1071,7 @@ private fun ProductEditorSheet(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                             )
                         },
+                        enabled = !isUploadingImage,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -958,10 +1079,68 @@ private fun ProductEditorSheet(
                     ) {
                         Icon(Icons.Rounded.AddPhotoAlternate, null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (imagePath == null) "اختيار صورة من الجهاز" else "تغيير صورة المنتج")
+                        Text(
+                            when {
+                                isUploadingImage -> "جارٍ رفع الصورة..."
+                                imageUrl.isNullOrBlank() && imagePath.isNullOrBlank() -> "رفع صورة إلى السحابة"
+                                else -> "تغيير صورة المنتج"
+                            }
+                        )
                     }
-                    if (imagePath != null) {
-                        TextButton(onClick = { imagePath = null }) {
+                    when {
+                        isUploadingImage -> {
+                            Text(
+                                "جارٍ رفع الصورة وضغطها للتخزين السحابي...",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = BrandOrangeDeep
+                            )
+                        }
+                        imageUploadError != null -> {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Rounded.CloudOff, null, tint = BadgeRed, modifier = Modifier.size(14.dp))
+                                Text(
+                                    imageUploadError.orEmpty(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = BadgeRed,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            lastPickedUri?.let { uri ->
+                                TextButton(
+                                    onClick = { uploadSelectedImage(uri) },
+                                    modifier = Modifier.testTag("editor_retry_image_upload_button")
+                                ) {
+                                    Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(16.dp), tint = BrandOrange)
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("إعادة محاولة رفع الصورة", color = BrandOrange, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                        !imageUrl.isNullOrBlank() && !clearImageUrl -> {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Rounded.CloudDone, null, tint = SuccessGreen, modifier = Modifier.size(14.dp))
+                                Text(
+                                    "الصورة مرفوعة ومتزامنة سحابياً لجميع الأجهزة",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = SuccessGreen
+                                )
+                            }
+                        }
+                    }
+                    if ((!imageUrl.isNullOrBlank() || imagePath != null) && !clearImageUrl && !isUploadingImage) {
+                        TextButton(onClick = {
+                            imagePath = null
+                            imageUrl = null
+                            clearImageUrl = true
+                            lastPickedUri = null
+                            imageUploadError = null
+                        }) {
                             Text("استعادة الصورة الافتراضية", color = BadgeRed)
                         }
                     }
@@ -1112,6 +1291,20 @@ private fun ProductEditorSheet(
                     .testTag("editor_description_input")
             )
 
+            OutlinedTextField(
+                value = whatsappInput,
+                onValueChange = { whatsappInput = it; formError = null },
+                label = { Text("رقم واتساب خاص بهذا المنتج (اختياري)") },
+                placeholder = { Text("اتركه فارغاً لاستخدام رقم المتجر العام (${formatWhatsAppDisplay(uiState.defaultWhatsAppNumber)})") },
+                leadingIcon = { Icon(Icons.Rounded.Phone, null, tint = BrandOrange) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("editor_whatsapp_input")
+            )
+
             Text("المقاسات / الخيارات", style = MaterialTheme.typography.titleSmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 CatalogData.availableSizes.take(9).forEach { size ->
@@ -1195,6 +1388,14 @@ private fun ProductEditorSheet(
             Button(
                 onClick = {
                     val price = priceText.toDoubleOrNull()
+                    if (isUploadingImage) {
+                        formError = "يرجى الانتظار حتى ينتهي رفع صورة المنتج إلى السحابة"
+                        return@Button
+                    }
+                    if (imageUploadError != null) {
+                        formError = "فشل رفع الصورة — أعد المحاولة أو استعد الصورة الافتراضية قبل الحفظ"
+                        return@Button
+                    }
                     if (title.trim().isEmpty()) {
                         formError = "يرجى إدخال اسم المنتج"
                         return@Button
@@ -1202,6 +1403,18 @@ private fun ProductEditorSheet(
                     if (price == null || price <= 0.0) {
                         formError = "يرجى إدخال سعر صحيح أكبر من صفر"
                         return@Button
+                    }
+                    val trimmedWa = whatsappInput.trim()
+                    val normalizedWa = if (trimmedWa.isEmpty()) {
+                        null
+                    } else {
+                        normalizeWhatsAppNumber(trimmedWa, fallback = "")
+                            .also {
+                                if (it.isEmpty()) {
+                                    formError = "رقم واتساب المنتج غير صالح — أدخل 8 إلى 15 رقماً أو اتركه فارغاً"
+                                    return@Button
+                                }
+                            }
                     }
                     onSave(
                         categoryId,
@@ -1213,7 +1426,11 @@ private fun ProductEditorSheet(
                         oldPriceText.toDoubleOrNull(),
                         stockText.toIntOrNull() ?: 10,
                         defaultArtForCategory,
-                        imagePath,
+                        if (!imageUrl.isNullOrBlank() || clearImageUrl) null else imagePath,
+                        if (clearImageUrl) null else imageUrl,
+                        clearImageUrl,
+                        normalizedWa,
+                        trimmedWa.isEmpty() && !initial?.whatsappNumber.isNullOrBlank(),
                         selectedSizes.toList(),
                         selectedColors.toList(),
                         featuredOffer,
@@ -1223,7 +1440,7 @@ private fun ProductEditorSheet(
                         requiresPrescription
                     )
                 },
-                enabled = !isSubmitting,
+                enabled = !isSubmitting && !isUploadingImage && imageUploadError == null,
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = BrandOrange),
                 modifier = Modifier
@@ -1232,7 +1449,11 @@ private fun ProductEditorSheet(
                     .testTag("editor_save_button")
             ) {
                 Text(
-                    text = if (initial == null) "حفظ ونشر المنتج" else "حفظ التعديلات",
+                    text = when {
+                        isUploadingImage -> "جارٍ رفع الصورة..."
+                        initial == null -> "حفظ ونشر المنتج"
+                        else -> "حفظ التعديلات"
+                    },
                     style = MaterialTheme.typography.labelLarge
                 )
             }

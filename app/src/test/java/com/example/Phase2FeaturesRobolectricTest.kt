@@ -281,7 +281,7 @@ class Phase2FeaturesRobolectricTest {
                     ProductManagementScreen(
                         uiState = state,
                         onBack = {},
-                        onSaveProduct = { _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> },
+                        onSaveProduct = { _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> },
                         onToggleVisibility = { _, _ -> },
                         onDeleteProduct = {}
                     )

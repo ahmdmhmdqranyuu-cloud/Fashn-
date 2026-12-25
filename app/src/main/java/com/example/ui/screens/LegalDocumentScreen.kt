@@ -57,10 +57,12 @@ import com.example.util.openWhatsAppOrder
 fun LegalDocumentScreen(
     isPrivacyPolicy: Boolean,
     onBack: () -> Unit,
+    onAdminShieldDoubleTap: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
+    val shieldDoubleTap = androidx.compose.runtime.remember { com.example.util.DoubleTapDetector() }
     val title = if (isPrivacyPolicy) "سياسة الخصوصية" else "شروط الاستخدام"
     val sections: List<PolicySection> = if (isPrivacyPolicy) {
         LegalPolicies.privacySections
@@ -91,13 +93,31 @@ fun LegalDocumentScreen(
                     contentDescription = stringResource(R.string.cd_back)
                 )
             }
-            Icon(
-                imageVector = if (isPrivacyPolicy) Icons.Rounded.PrivacyTip else Icons.Rounded.Description,
-                contentDescription = null,
-                tint = BrandOrange,
-                modifier = Modifier.size(22.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
+            if (isPrivacyPolicy) {
+                IconButton(
+                    onClick = {
+                        if (shieldDoubleTap.onTap()) {
+                            onAdminShieldDoubleTap()
+                        }
+                    },
+                    modifier = Modifier.testTag("legal_privacy_shield_admin_trigger")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PrivacyTip,
+                        contentDescription = title,
+                        tint = BrandOrange,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.Description,
+                    contentDescription = null,
+                    tint = BrandOrange,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,

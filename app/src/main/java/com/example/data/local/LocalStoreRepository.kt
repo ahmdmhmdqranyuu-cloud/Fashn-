@@ -17,6 +17,8 @@ import com.example.data.model.ProductArtType
 import com.example.data.model.StoreSubcategory
 import com.example.data.model.TransportService
 import com.example.util.AdminAuthHelper
+import com.example.util.STORE_WHATSAPP_NUMBER
+import com.example.util.normalizeWhatsAppNumber
 import com.google.firebase.Timestamp
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -91,11 +93,29 @@ class LocalStoreRepository(private val dao: LocalStoreDao) {
         bestSeller: Boolean,
         isVisible: Boolean,
         subcategoryId: String? = null,
-        requiresPrescription: Boolean = false
+        requiresPrescription: Boolean = false,
+        imageUrl: String? = null,
+        whatsappNumber: String? = null,
+        clearImageUrl: Boolean = false,
+        clearWhatsappNumber: Boolean = false
     ): String {
         val cleanId = productId?.takeIf { it.isNotBlank() } ?: "custom_${UUID.randomUUID().toString().take(8)}"
         val existingOverride = dao.getProductOverride(cleanId)
         val isBundled = CatalogData.productById(cleanId) != null
+        val resolvedImageUrl = when {
+            clearImageUrl -> null
+            !imageUrl.isNullOrBlank() -> imageUrl.trim()
+            else -> existingOverride?.imageUrl
+        }
+        val resolvedWhatsapp = when {
+            clearWhatsappNumber -> null
+            whatsappNumber != null -> {
+                val trimmed = whatsappNumber.trim()
+                if (trimmed.isEmpty()) null else normalizeWhatsAppNumber(trimmed, fallback = "")
+                    .takeIf { it.isNotEmpty() }
+            }
+            else -> existingOverride?.whatsappNumber
+        }
         val entity = ProductOverrideEntity(
             id = cleanId,
             categoryId = categoryId.name,
@@ -107,7 +127,7 @@ class LocalStoreRepository(private val dao: LocalStoreDao) {
             oldPrice = oldPrice?.takeIf { it > 0.0 },
             stockQty = stockQty.coerceAtLeast(0),
             artType = artType.name,
-            imagePath = imagePath ?: existingOverride?.imagePath,
+            imagePath = if (!resolvedImageUrl.isNullOrBlank()) null else (imagePath ?: existingOverride?.imagePath),
             variantsCsv = variants.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(CSV_SEP),
             colorsCsv = colors.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(CSV_SEP),
             featuredOffer = featuredOffer,
@@ -119,10 +139,167 @@ class LocalStoreRepository(private val dao: LocalStoreDao) {
             reviewCount = existingOverride?.reviewCount ?: CatalogData.productById(cleanId)?.reviewCount ?: 1,
             updatedAt = System.currentTimeMillis(),
             subcategoryId = subcategoryId ?: existingOverride?.subcategoryId ?: Phase1SeedData.defaultSubcategoryByProductId[cleanId],
-            requiresPrescription = requiresPrescription
+            requiresPrescription = requiresPrescription,
+            imageUrl = resolvedImageUrl,
+            whatsappNumber = resolvedWhatsapp
         )
         dao.upsertProductOverride(entity)
         return cleanId
+    }
+
+    suspend fun getProductOverride(productId: String): ProductOverrideEntity? =
+        dao.getProductOverride(productId)
+
+    suspend fun getAllReferencedCloudImageUrls(excludingProductId: String? = null): Set<String> =
+        dao.getAllProductOverridesOnce()
+            .filter { !it.isDeleted && it.id != excludingProductId }
+            .mapNotNull { it.imageUrl?.trim()?.takeIf { url -> url.isNotEmpty() } }
+            .toSet()
+
+    // Store-wide WhatsApp order receiver number
+    fun observeDefaultWhatsAppNumber(): Flow<String> =
+        dao.observeSetting(KEY_DEFAULT_WHATSAPP).map { entity ->
+            val raw = entity?.value.orEmpty()
+            normalizeWhatsAppNumber(raw, fallback = STORE_WHATSAPP_NUMBER)
+        }
+
+    suspend fun getDefaultWhatsAppNumber(): String {
+        val raw = dao.getSetting(KEY_DEFAULT_WHATSAPP)?.value.orEmpty()
+        return normalizeWhatsAppNumber(raw, fallback = STORE_WHATSAPP_NUMBER)
+    }
+
+    suspend fun saveDefaultWhatsAppNumber(rawNumber: String): String {
+        val normalized = normalizeWhatsAppNumber(rawNumber, fallback = STORE_WHATSAPP_NUMBER)
+        dao.upsertSetting(
+            StoreSettingEntity(
+                key = KEY_DEFAULT_WHATSAPP,
+                value = normalized,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+        return normalized
+    }
+
+    // Cloud Sync Merge Helpers
+    suspend fun mergeSyncedCatalogProducts(cloudProducts: List<Product>) {
+        cloudProducts.forEach { product ->
+            val existing = dao.getProductOverride(product.id)
+            val isBundled = CatalogData.productById(product.id) != null
+            val mergedImageUrl = product.imageUrl?.trim()?.takeIf { it.isNotEmpty() }
+            val mergedWhatsapp = product.whatsappNumber?.trim()?.takeIf { it.isNotEmpty() }
+            dao.upsertProductOverride(
+                ProductOverrideEntity(
+                    id = product.id,
+                    categoryId = product.categoryId.name,
+                    title = product.title.trim(),
+                    subtitle = product.subtitle.trim(),
+                    description = product.description.trim(),
+                    merchant = product.merchant.trim().ifEmpty { "متجر الفشن" },
+                    price = product.price,
+                    oldPrice = product.oldPrice?.takeIf { it > 0.0 },
+                    stockQty = product.stockQty.coerceAtLeast(0),
+                    artType = product.artType.name,
+                    imagePath = if (!mergedImageUrl.isNullOrBlank()) null else existing?.imagePath,
+                    variantsCsv = product.variants.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(CSV_SEP),
+                    colorsCsv = product.colors.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(CSV_SEP),
+                    featuredOffer = product.isFeaturedOffer,
+                    bestSeller = product.isBestSeller,
+                    isVisible = product.isVisible,
+                    isDeleted = false,
+                    isCustom = !isBundled,
+                    rating = product.rating,
+                    reviewCount = product.reviewCount,
+                    updatedAt = System.currentTimeMillis(),
+                    subcategoryId = product.subcategoryId ?: existing?.subcategoryId ?: Phase1SeedData.defaultSubcategoryByProductId[product.id],
+                    requiresPrescription = product.requiresPrescription,
+                    imageUrl = mergedImageUrl,
+                    whatsappNumber = mergedWhatsapp
+                )
+            )
+        }
+    }
+
+    suspend fun mergeSyncedSubcategories(subs: List<StoreSubcategory>) {
+        subs.forEach { sub ->
+            val isBundled = Phase1SeedData.defaultSubcategories.any { it.id == sub.id }
+            dao.upsertSubcategory(
+                SubcategoryEntity(
+                    id = sub.id,
+                    categoryId = sub.categoryId.name,
+                    title = sub.title.trim(),
+                    sortOrder = sub.sortOrder,
+                    isDeleted = false,
+                    isCustom = !isBundled,
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    suspend fun mergeSyncedDiscountBanners(banners: List<DiscountBannerItem>) {
+        banners.forEach { banner ->
+            val existing = dao.getDiscountBannerOverride(banner.id)
+            dao.upsertDiscountBanner(
+                DiscountBannerEntity(
+                    id = banner.id,
+                    categoryId = banner.categoryId.name,
+                    title = banner.title.trim(),
+                    description = banner.description.trim(),
+                    configuredDiscountPercent = banner.configuredDiscountPercent.coerceIn(0, 95),
+                    imagePath = banner.imagePath ?: existing?.imagePath,
+                    colorPreset = banner.colorPreset,
+                    startDateMillis = banner.startDateMillis,
+                    endDateMillis = banner.endDateMillis,
+                    isEnabled = banner.isEnabled,
+                    showInMainBanner = banner.showInMainBanner,
+                    sortOrder = banner.sortOrder,
+                    isDeleted = false,
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    suspend fun mergeSyncedTransportServices(services: List<TransportService>) {
+        services.forEach { service ->
+            dao.upsertTransportService(
+                TransportServiceEntity(
+                    id = service.id,
+                    subcategoryId = service.subcategoryId,
+                    providerName = service.providerName.trim(),
+                    vehicleType = service.vehicleType.trim(),
+                    route = service.route.trim(),
+                    phone = service.phone.trim(),
+                    tripPrice = service.tripPrice.coerceAtLeast(0.0),
+                    scheduleNote = service.scheduleNote.trim(),
+                    isAvailable = service.isAvailable,
+                    isDeleted = false,
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    suspend fun mergeSyncedManagers(managers: List<CategoryManager>) {
+        managers.forEach { manager ->
+            val existing = dao.getCategoryManager(manager.id)
+            dao.upsertCategoryManager(
+                CategoryManagerEntity(
+                    id = manager.id,
+                    displayName = manager.displayName.trim(),
+                    email = manager.email.trim().lowercase(),
+                    role = manager.role.name,
+                    assignedCategoriesCsv = manager.assignedCategories.joinToString(CSV_SEP) { it.name },
+                    canManageDiscounts = manager.canManageDiscounts,
+                    canManageSubcategories = manager.canManageSubcategories,
+                    canManageOrders = manager.canManageOrders,
+                    isActive = manager.isActive,
+                    accessCodeHash = existing?.accessCodeHash.orEmpty(),
+                    cloudLinked = true,
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+        }
     }
 
     suspend fun toggleProductVisibility(product: Product, visible: Boolean) {
@@ -647,6 +824,7 @@ class LocalStoreRepository(private val dao: LocalStoreDao) {
 
     companion object {
         const val LOCAL_USER_ID = "local_customer"
+        const val KEY_DEFAULT_WHATSAPP = "default_whatsapp_number"
         private const val CSV_SEP = "||"
 
         fun mergeCatalogWithOverrides(
@@ -689,12 +867,14 @@ class LocalStoreRepository(private val dao: LocalStoreDao) {
                 stockQty = stockQty,
                 isFeaturedOffer = featuredOffer,
                 isBestSeller = bestSeller,
-                managedInCloud = false,
+                managedInCloud = !imageUrl.isNullOrBlank(),
                 imagePath = imagePath,
                 isVisible = isVisible,
                 isCustom = isCustom,
                 subcategoryId = subcategoryId ?: Phase1SeedData.defaultSubcategoryByProductId[id],
-                requiresPrescription = requiresPrescription
+                requiresPrescription = requiresPrescription,
+                imageUrl = imageUrl,
+                whatsappNumber = whatsappNumber
             )
         }
 
@@ -814,7 +994,9 @@ class LocalStoreRepository(private val dao: LocalStoreDao) {
                 reviewCount = reviewCount,
                 updatedAt = System.currentTimeMillis(),
                 subcategoryId = subcategoryId,
-                requiresPrescription = requiresPrescription
+                requiresPrescription = requiresPrescription,
+                imageUrl = imageUrl,
+                whatsappNumber = whatsappNumber
             )
 
         private fun LocalOrderEntity.toCloudOrder(): CloudOrder = CloudOrder(

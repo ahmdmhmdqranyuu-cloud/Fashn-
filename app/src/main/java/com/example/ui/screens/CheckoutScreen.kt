@@ -31,7 +31,6 @@ import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.Phone
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -81,8 +80,7 @@ import androidx.compose.material3.FilterChipDefaults
 import com.example.data.cloud.LoyaltyRules
 import com.example.ui.theme.BrandGoldAccent
 import com.example.ui.theme.BrandGoldSoft
-import com.example.ui.theme.WhatsAppGreen
-import com.example.util.STORE_WHATSAPP_DISPLAY
+import com.example.util.formatWhatsAppDisplay
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -176,8 +174,9 @@ fun CheckoutScreen(
                     textAlign = TextAlign.Center
                 )
                 Spacer(modifier = Modifier.height(8.dp))
+                val storeDisplay = formatWhatsAppDisplay(uiState.defaultWhatsAppNumber)
                 Text(
-                    text = "رقم الطلب $confirmedOrderNo • تم حفظ طلبك وحالته الآن: قيد المعالجة. يمكنك إرسال تفاصيل الطلب مباشرة إلى واتساب المتجر ($STORE_WHATSAPP_DISPLAY) لتسريع التوصيل.",
+                    text = "رقم الطلب $confirmedOrderNo • تم حفظ طلبك وحالته الآن: قيد المعالجة. يمكنك إرسال تفاصيل الطلب مباشرة إلى واتساب المتجر ($storeDisplay) لتسريع التوصيل.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -186,14 +185,15 @@ fun CheckoutScreen(
                 Button(
                     onClick = { onSendWhatsAppMessage(confirmedWhatsAppMessage) },
                     shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = WhatsAppGreen),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = BrandOrange,
+                        contentColor = com.example.ui.theme.BeigeOnAccent
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(54.dp)
                         .testTag("checkout_send_whatsapp_button")
                 ) {
-                    Icon(Icons.Rounded.Share, null, modifier = Modifier.size(20.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "إرسال الطلب عبر واتساب",
                         style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.5.sp)
@@ -255,7 +255,8 @@ fun CheckoutScreen(
                                     ProductArtwork(
                                         artType = entry.product.artType,
                                         contentDescription = entry.product.title,
-                                        imagePath = entry.product.imagePath
+                                        imagePath = entry.product.imagePath,
+                                        imageUrl = entry.product.imageUrl
                                     )
                                 }
                                 Column(modifier = Modifier.weight(1f)) {

@@ -14,8 +14,10 @@ import com.example.data.cloud.LoyaltyRules
 import com.example.data.local.LocalStoreRepository
 import com.example.data.local.LocalUserProfileEntity
 import com.example.data.model.ActiveDiscountBanner
+import com.example.data.model.AdminAuthState
 import com.example.data.model.AdminRole
 import com.example.data.model.AdminSession
+import com.example.data.model.APPROVED_SUPER_ADMIN_EMAIL
 import com.example.data.model.AppTab
 import com.example.data.model.CategoryId
 import com.example.data.model.CategoryManager
@@ -31,9 +33,13 @@ import com.example.data.model.StoreNotification
 import com.example.data.model.StoreSubcategory
 import com.example.data.model.TransportService
 import com.example.data.model.computeActiveDiscountBanners
+import com.example.data.model.isApprovedSuperAdminEmail
 import com.example.util.AdminAuthHelper
+import com.example.util.CloudImageStorageHelper
+import com.example.util.STORE_WHATSAPP_NUMBER
 import com.example.util.StoreNotificationHelper
 import com.example.util.buildOrderWhatsAppMessage
+import com.example.util.normalizeWhatsAppNumber
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -81,7 +87,8 @@ private data class Phase1Snapshot(
     val subcategories: List<StoreSubcategory>,
     val discountBanners: List<DiscountBannerItem>,
     val transportServices: List<TransportService>,
-    val categoryManagers: List<CategoryManager>
+    val categoryManagers: List<CategoryManager>,
+    val defaultWhatsAppNumber: String
 )
 
 data class CartEntry(
@@ -138,6 +145,8 @@ data class StoreUiState(
     val transportServices: List<TransportService> = emptyList(),
     val categoryManagers: List<CategoryManager> = emptyList(),
     val adminSession: AdminSession? = null,
+    val adminAuthState: AdminAuthState = AdminAuthState.Locked,
+    val defaultWhatsAppNumber: String = STORE_WHATSAPP_NUMBER,
     val cloudSyncStatus: CloudSyncStatus = CloudSyncStatus.Offline,
     val merchantSummaries: List<MerchantSummary> = emptyList(),
     val customerSummaries: List<CustomerSummary> = emptyList()
@@ -281,6 +290,7 @@ private data class LocalUiState(
     val notifications: List<StoreNotification> = CatalogData.initialNotifications,
     val isSubmitting: Boolean = false,
     val adminSession: AdminSession? = null,
+    val adminAuthState: AdminAuthState = AdminAuthState.Locked,
     val cloudSyncStatus: CloudSyncStatus = CloudSyncStatus.Offline
 )
 
@@ -319,9 +329,10 @@ class StoreViewModel(
         repository.observeSubcategories(),
         repository.observeDiscountBanners(),
         repository.observeTransportServices(),
-        repository.observeCategoryManagers()
-    ) { subcategories, banners, transport, managers ->
-        Phase1Snapshot(subcategories, banners, transport, managers)
+        repository.observeCategoryManagers(),
+        repository.observeDefaultWhatsAppNumber()
+    ) { subcategories, banners, transport, managers, defaultWa ->
+        Phase1Snapshot(subcategories, banners, transport, managers, defaultWa)
     }
 
     val uiState: StateFlow<StoreUiState> = combine(
@@ -411,6 +422,8 @@ class StoreViewModel(
             transportServices = p1.transportServices,
             categoryManagers = p1.categoryManagers,
             adminSession = local.adminSession,
+            adminAuthState = local.adminAuthState,
+            defaultWhatsAppNumber = p1.defaultWhatsAppNumber,
             cloudSyncStatus = local.cloudSyncStatus,
             merchantSummaries = merchantSummaries,
             customerSummaries = customerSummaries
@@ -484,11 +497,19 @@ class StoreViewModel(
         }
     }
 
-    // Hidden Admin Shield & Password Gate
+    // Hidden Admin Shield & Mandatory Google Auth + Cloud Sync Gate
+    private var lastVerifiedIdentity: Triple<String, String?, Boolean>? = null
+    private var lastVerifiedDisplayName: String? = null
+
     fun openAdminPasswordDialog() {
         localState.value = localState.value.copy(
             showAdminPasswordDialog = true,
-            adminPasswordError = null
+            adminPasswordError = null,
+            adminAuthState = if (localState.value.adminSession != null) {
+                AdminAuthState.Unlocked(localState.value.adminSession!!, System.currentTimeMillis())
+            } else {
+                AdminAuthState.Locked
+            }
         )
     }
 
@@ -499,12 +520,244 @@ class StoreViewModel(
         )
     }
 
+    fun setAdminAuthError(message: String) {
+        localState.value = localState.value.copy(
+            adminSession = null,
+            adminAuthState = AdminAuthState.AuthError(message),
+            adminPasswordError = message
+        )
+    }
+
+    fun setAdminAuthenticating() {
+        localState.value = localState.value.copy(
+            adminSession = null,
+            adminAuthState = AdminAuthState.Authenticating,
+            adminPasswordError = null
+        )
+    }
+
+    fun resetAdminAuthToLocked() {
+        localState.value = localState.value.copy(
+            adminSession = null,
+            adminAuthState = AdminAuthState.Locked,
+            adminPasswordError = null
+        )
+    }
+
+    /**
+     * Mandatory server-verified Admin Login + Cloud Sync Gate.
+     * The Admin Panel NEVER opens until the user is verified as the approved Super Admin
+     * email (or an active Firestore /admins/{uid} doc) AND cloud sync completes successfully.
+     */
+    fun authenticateAndSyncAdmin(
+        cloudRepository: CloudCatalogRepository,
+        uid: String,
+        email: String?,
+        emailVerified: Boolean,
+        displayName: String?,
+        onUnauthorized: () -> Unit = {}
+    ) {
+        lastVerifiedIdentity = Triple(uid, email, emailVerified)
+        lastVerifiedDisplayName = displayName
+        viewModelScope.launch {
+            localState.value = localState.value.copy(
+                adminSession = null,
+                adminAuthState = AdminAuthState.Authenticating,
+                adminPasswordError = null
+            )
+
+            val session: AdminSession = if (isApprovedSuperAdminEmail(email, emailVerified)) {
+                AdminSession(
+                    role = AdminRole.SUPER_ADMIN,
+                    managerId = uid,
+                    displayName = displayName?.takeIf { it.isNotBlank() } ?: "المدير العام",
+                    assignedCategories = CategoryId.entries.toSet(),
+                    canManageDiscounts = true,
+                    canManageSubcategories = true,
+                    canManageOrders = true,
+                    canManageAdmins = true,
+                    canManageSystemData = true,
+                    isCloudAuthenticated = true
+                )
+            } else {
+                val acctResult = cloudRepository.fetchMyAdminAccount()
+                val acct = acctResult.getOrNull()
+                if (acct != null && acct.isActive) {
+                    AdminSession.fromManager(acct).copy(isCloudAuthenticated = true)
+                } else if (acctResult.isFailure) {
+                    val err = acctResult.exceptionOrNull()?.localizedMessage
+                        ?: "تعذر التحقق من صلاحيات الحساب مع السحابة"
+                    localState.value = localState.value.copy(
+                        adminSession = null,
+                        adminAuthState = AdminAuthState.SyncFailed(err),
+                        adminPasswordError = err
+                    )
+                    return@launch
+                } else {
+                    val err = "الحساب غير مصرح له بالدخول إلى لوحة الإدارة. المسموح فقط للمدير العام المعتمد ($APPROVED_SUPER_ADMIN_EMAIL) أو مدير قسم مفعّل."
+                    localState.value = localState.value.copy(
+                        adminSession = null,
+                        adminAuthState = AdminAuthState.AuthError(err),
+                        adminPasswordError = err
+                    )
+                    onUnauthorized()
+                    return@launch
+                }
+            }
+
+            // Mandatory Cloud Sync BEFORE unlocking Admin Panel
+            localState.value = localState.value.copy(
+                adminAuthState = AdminAuthState.Syncing("جارٍ مزامنة حساب المدير وبيانات المتجر من السحابة...")
+            )
+
+            val productsRes = cloudRepository.fetchAllCatalogProducts()
+            val subsRes = cloudRepository.fetchAllSubcategories()
+            val bannersRes = cloudRepository.fetchAllDiscountBanners()
+            val transportRes = cloudRepository.fetchAllTransportServices()
+            val waRes = cloudRepository.fetchDefaultWhatsAppNumber()
+            val adminsRes = if (session.canManageAdmins) {
+                cloudRepository.fetchAllAdminAccounts()
+            } else {
+                Result.success(emptyList())
+            }
+
+            val firstFailure = listOf(productsRes, subsRes, bannersRes, transportRes, waRes, adminsRes)
+                .firstOrNull { it.isFailure }
+            if (firstFailure != null) {
+                val msg = firstFailure.exceptionOrNull()?.localizedMessage
+                    ?: "فشلت مزامنة بيانات الإدارة مع السحابة. تحقق من اتصال الإنترنت وأعد المحاولة."
+                localState.value = localState.value.copy(
+                    adminSession = null,
+                    adminAuthState = AdminAuthState.SyncFailed("فشلت المزامنة: $msg"),
+                    adminPasswordError = msg,
+                    cloudSyncStatus = CloudSyncStatus.Error(msg)
+                )
+                return@launch
+            }
+
+            repository.mergeSyncedCatalogProducts(productsRes.getOrThrow())
+            repository.mergeSyncedSubcategories(subsRes.getOrThrow())
+            repository.mergeSyncedDiscountBanners(bannersRes.getOrThrow())
+            repository.mergeSyncedTransportServices(transportRes.getOrThrow())
+            waRes.getOrThrow()?.let { remoteWa ->
+                repository.saveDefaultWhatsAppNumber(remoteWa)
+            }
+            if (session.canManageAdmins) {
+                repository.mergeSyncedManagers(adminsRes.getOrThrow())
+            }
+
+            val now = System.currentTimeMillis()
+            val currentStack = localState.value.overlayStack
+            val nextStack = if (currentStack.contains(OverlayScreen.ProductManagement)) {
+                currentStack
+            } else {
+                currentStack + OverlayScreen.ProductManagement
+            }
+            localState.value = localState.value.copy(
+                showAdminPasswordDialog = false,
+                adminPasswordError = null,
+                adminSession = session,
+                adminAuthState = AdminAuthState.Unlocked(session, now),
+                cloudSyncStatus = CloudSyncStatus.Synced(now, "تمت مزامنة الحساب وبيانات المتجر بنجاح"),
+                overlayStack = nextStack
+            )
+            _toastMessage.tryEmit("تم تسجيل الدخول والمزامنة بنجاح — مرحباً ${session.displayName}")
+        }
+    }
+
+    fun retryAdminSync(
+        cloudRepository: CloudCatalogRepository,
+        onUnauthorized: () -> Unit = {}
+    ) {
+        val id = lastVerifiedIdentity
+        val uid = id?.first ?: cloudRepository.currentUserUid()
+        val email = id?.second ?: cloudRepository.currentUserEmail()
+        val verified = id?.third ?: cloudRepository.isCurrentUserEmailVerified()
+        if (uid.isNullOrBlank()) {
+            resetAdminAuthToLocked()
+            return
+        }
+        authenticateAndSyncAdmin(
+            cloudRepository = cloudRepository,
+            uid = uid,
+            email = email,
+            emailVerified = verified,
+            displayName = lastVerifiedDisplayName,
+            onUnauthorized = onUnauthorized
+        )
+    }
+
+    /**
+     * Best-effort startup sync so customers on all devices see synced cloud product images,
+     * prices, visibility, and the store's global WhatsApp order receiver number.
+     */
+    fun syncPublicCatalogOnStartup(cloudRepository: CloudCatalogRepository) {
+        viewModelScope.launch {
+            cloudRepository.fetchAllCatalogProducts().onSuccess { products ->
+                if (products.isNotEmpty()) repository.mergeSyncedCatalogProducts(products)
+            }
+            cloudRepository.fetchAllSubcategories().onSuccess { subs ->
+                if (subs.isNotEmpty()) repository.mergeSyncedSubcategories(subs)
+            }
+            cloudRepository.fetchAllDiscountBanners().onSuccess { banners ->
+                if (banners.isNotEmpty()) repository.mergeSyncedDiscountBanners(banners)
+            }
+            cloudRepository.fetchAllTransportServices().onSuccess { services ->
+                if (services.isNotEmpty()) repository.mergeSyncedTransportServices(services)
+            }
+            cloudRepository.fetchDefaultWhatsAppNumber().onSuccess { remoteWa ->
+                if (!remoteWa.isNullOrBlank()) repository.saveDefaultWhatsAppNumber(remoteWa)
+            }
+        }
+    }
+
+    fun saveDefaultWhatsAppNumber(
+        rawNumber: String,
+        cloudRepository: CloudCatalogRepository?,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val session = currentSessionOrError() ?: return
+        if (!session.isSuperAdmin) {
+            val msg = "تعديل رقم واتساب العام متاح للمدير العام فقط"
+            _toastMessage.tryEmit(msg)
+            onResult(false, msg)
+            return
+        }
+        val normalized = normalizeWhatsAppNumber(rawNumber, fallback = "")
+        if (normalized.isEmpty()) {
+            val msg = "أدخل رقم واتساب دولياً صحيحاً (مثال: 201554867720 أو 01554867720)"
+            _toastMessage.tryEmit(msg)
+            onResult(false, msg)
+            return
+        }
+        viewModelScope.launch {
+            localState.value = localState.value.copy(isSubmitting = true)
+            if (cloudRepository != null && cloudRepository.currentUserUid() != null) {
+                val cloudRes = cloudRepository.upsertDefaultWhatsAppNumber(normalized)
+                if (cloudRes.isFailure) {
+                    val err = cloudRes.exceptionOrNull()?.localizedMessage
+                        ?: "تعذر مزامنة رقم واتساب مع السحابة"
+                    localState.value = localState.value.copy(isSubmitting = false)
+                    _toastMessage.tryEmit(err)
+                    onResult(false, err)
+                    return@launch
+                }
+            }
+            repository.saveDefaultWhatsAppNumber(normalized)
+            localState.value = localState.value.copy(isSubmitting = false)
+            val msg = "تم حفظ ومزامنة رقم واتساب العام: +$normalized"
+            _toastMessage.tryEmit(msg)
+            onResult(true, msg)
+        }
+    }
+
     fun submitAdminPassword(input: String): Boolean {
         return if (AdminAuthHelper.verifyPassword(input)) {
             localState.value = localState.value.copy(
                 showAdminPasswordDialog = false,
                 adminPasswordError = null,
                 adminSession = AdminSession.superAdmin(),
+                adminAuthState = AdminAuthState.Unlocked(AdminSession.superAdmin(), System.currentTimeMillis()),
                 overlayStack = localState.value.overlayStack + OverlayScreen.ProductManagement
             )
             true
@@ -527,6 +780,7 @@ class StoreViewModel(
                 showAdminPasswordDialog = false,
                 adminPasswordError = null,
                 adminSession = AdminSession.superAdmin(),
+                adminAuthState = AdminAuthState.Unlocked(AdminSession.superAdmin(), System.currentTimeMillis()),
                 overlayStack = localState.value.overlayStack + OverlayScreen.ProductManagement
             )
             _toastMessage.tryEmit("مرحباً بك — دخول بصلاحية المدير العام")
@@ -541,6 +795,7 @@ class StoreViewModel(
                     showAdminPasswordDialog = false,
                     adminPasswordError = null,
                     adminSession = session,
+                    adminAuthState = AdminAuthState.Unlocked(session, System.currentTimeMillis()),
                     overlayStack = localState.value.overlayStack + OverlayScreen.ProductManagement
                 )
                 _toastMessage.tryEmit("مرحباً ${matchedManager.displayName} (${matchedManager.role.labelAr})")
@@ -556,8 +811,11 @@ class StoreViewModel(
 
     fun logoutAdminSession() {
         val stack = localState.value.overlayStack.filterNot { it == OverlayScreen.ProductManagement }
+        lastVerifiedIdentity = null
+        lastVerifiedDisplayName = null
         localState.value = localState.value.copy(
             adminSession = null,
+            adminAuthState = AdminAuthState.Locked,
             overlayStack = stack
         )
         _toastMessage.tryEmit("تم تسجيل الخروج من لوحة الإدارة")
@@ -1124,6 +1382,11 @@ class StoreViewModel(
         isVisible: Boolean,
         subcategoryId: String? = null,
         requiresPrescription: Boolean = false,
+        imageUrl: String? = null,
+        whatsappNumber: String? = null,
+        clearImageUrl: Boolean = false,
+        clearWhatsappNumber: Boolean = false,
+        cloudRepository: CloudCatalogRepository? = null,
         onSaved: () -> Unit
     ) {
         val session = currentSessionOrError() ?: return
@@ -1133,7 +1396,11 @@ class StoreViewModel(
         }
         viewModelScope.launch {
             localState.value = localState.value.copy(isSubmitting = true)
-            repository.upsertProduct(
+            val oldImageUrl = productId?.let { repository.getProductOverride(it)?.imageUrl }
+            val normalizedProductWhatsapp = whatsappNumber?.trim()?.takeIf { it.isNotEmpty() }
+                ?.let { normalizeWhatsAppNumber(it, fallback = "") }
+                ?.takeIf { it.isNotEmpty() }
+            val savedId = repository.upsertProduct(
                 productId = productId,
                 categoryId = categoryId,
                 title = title,
@@ -1151,10 +1418,36 @@ class StoreViewModel(
                 bestSeller = bestSeller,
                 isVisible = isVisible,
                 subcategoryId = subcategoryId,
-                requiresPrescription = requiresPrescription
+                requiresPrescription = requiresPrescription,
+                imageUrl = imageUrl,
+                whatsappNumber = normalizedProductWhatsapp ?: if (whatsappNumber != null) "" else null,
+                clearImageUrl = clearImageUrl,
+                clearWhatsappNumber = clearWhatsappNumber
             )
+
+            // Push to Firestore so all customer devices see updated cloud image URL & WhatsApp number
+            if (cloudRepository != null && cloudRepository.currentUserUid() != null) {
+                val latest = repository.getAllManagedProductsOnce().firstOrNull { it.id == savedId }
+                if (latest != null) {
+                    val cloudRes = cloudRepository.upsertCatalogProduct(latest)
+                    if (cloudRes.isFailure) {
+                        val err = cloudRes.exceptionOrNull()?.localizedMessage ?: "تعذر مزامنة المنتج مع السحابة"
+                        localState.value = localState.value.copy(isSubmitting = false)
+                        _toastMessage.tryEmit("تم الحفظ محلياً لكن فشلت المزامنة السحابية: $err")
+                        return@launch
+                    }
+                }
+            }
+
+            // Safely delete replaced old cloud image ONLY if no other product references it
+            val newImageUrl = if (clearImageUrl) null else (imageUrl ?: oldImageUrl)
+            if (!oldImageUrl.isNullOrBlank() && oldImageUrl != newImageUrl) {
+                val otherUrls = repository.getAllReferencedCloudImageUrls(excludingProductId = savedId)
+                CloudImageStorageHelper.deleteProductImageIfUnused(oldImageUrl, otherUrls)
+            }
+
             localState.value = localState.value.copy(isSubmitting = false)
-            _toastMessage.tryEmit(if (productId == null) "تم إضافة المنتج وتحديث المتجر فوراً" else "تم حفظ تعديلات المنتج بنجاح")
+            _toastMessage.tryEmit(if (productId == null) "تم إضافة المنتج ومزامنته مع المتجر" else "تم حفظ تعديلات المنتج ومزامنتها بنجاح")
             onSaved()
         }
     }
@@ -1171,7 +1464,7 @@ class StoreViewModel(
         }
     }
 
-    fun deleteProduct(productId: String) {
+    fun deleteProduct(productId: String, cloudRepository: CloudCatalogRepository? = null) {
         val session = currentSessionOrError() ?: return
         val target = uiState.value.managedProducts.firstOrNull { it.id == productId }
         if (target != null && !session.canAccessCategory(target.categoryId)) {
@@ -1179,7 +1472,15 @@ class StoreViewModel(
             return
         }
         viewModelScope.launch {
+            val oldImageUrl = repository.getProductOverride(productId)?.imageUrl ?: target?.imageUrl
             repository.deleteProduct(productId)
+            if (cloudRepository != null && cloudRepository.currentUserUid() != null) {
+                cloudRepository.deleteCatalogProduct(productId)
+            }
+            if (!oldImageUrl.isNullOrBlank()) {
+                val otherUrls = repository.getAllReferencedCloudImageUrls(excludingProductId = productId)
+                CloudImageStorageHelper.deleteProductImageIfUnused(oldImageUrl, otherUrls)
+            }
             _toastMessage.tryEmit("تم حذف المنتج نهائياً من المتجر")
         }
     }

@@ -94,10 +94,12 @@ fun AccountScreen(
     onSendOrderWhatsApp: (CloudOrder) -> Unit,
     onOpenPrivacyPolicy: () -> Unit = {},
     onOpenTermsOfUse: () -> Unit = {},
+    onAdminShieldDoubleTap: () -> Unit = {},
     onDeleteAccountAndData: () -> Unit = {},
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val privacyShieldDoubleTap = remember { com.example.util.DoubleTapDetector() }
     var showEditProfileDialog by remember { mutableStateOf(false) }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
 
@@ -392,7 +394,13 @@ fun AccountScreen(
                         title = "سياسة الخصوصية وحماية البيانات",
                         subtitle = "الإفصاح عن البيانات وطريقة حمايتها (Google Play Data Safety)",
                         onClick = onOpenPrivacyPolicy,
-                        testTag = "settings_privacy_policy_button"
+                        testTag = "settings_privacy_policy_button",
+                        iconTestTag = "privacy_shield_admin_trigger",
+                        onIconClick = {
+                            if (privacyShieldDoubleTap.onTap()) {
+                                onAdminShieldDoubleTap()
+                            }
+                        }
                     )
                     ClickableSettingsRow(
                         icon = Icons.Rounded.Description,
@@ -493,18 +501,34 @@ private fun ClickableSettingsRow(
     title: String,
     subtitle: String,
     onClick: () -> Unit,
-    testTag: String
+    testTag: String,
+    iconTestTag: String? = null,
+    onIconClick: (() -> Unit)? = null
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(
+                start = if (onIconClick != null) 4.dp else 16.dp,
+                end = 16.dp,
+                top = if (onIconClick != null) 4.dp else 12.dp,
+                bottom = if (onIconClick != null) 4.dp else 12.dp
+            )
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(if (onIconClick != null) 2.dp else 12.dp)
     ) {
-        Icon(icon, null, tint = BrandOrange, modifier = Modifier.size(22.dp))
+        if (onIconClick != null) {
+            IconButton(
+                onClick = onIconClick,
+                modifier = if (iconTestTag != null) Modifier.testTag(iconTestTag) else Modifier
+            ) {
+                Icon(icon, contentDescription = title, tint = BrandOrange, modifier = Modifier.size(22.dp))
+            }
+        } else {
+            Icon(icon, null, tint = BrandOrange, modifier = Modifier.size(22.dp))
+        }
         Column(modifier = Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
             Text(

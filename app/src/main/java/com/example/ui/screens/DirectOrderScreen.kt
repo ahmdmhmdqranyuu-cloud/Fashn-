@@ -30,7 +30,6 @@ import androidx.compose.material.icons.rounded.Notes
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -69,7 +68,6 @@ import com.example.ui.theme.BrandGoldSoft
 import com.example.ui.theme.BrandOrange
 import com.example.ui.theme.BrandOrangeDeep
 import com.example.ui.theme.SuccessGreen
-import com.example.ui.theme.WhatsAppGreen
 import com.example.util.STORE_WHATSAPP_DISPLAY
 import com.example.util.buildDirectProductWhatsAppMessage
 
@@ -96,7 +94,9 @@ fun DirectOrderScreen(
     ) -> Unit,
     onConfirmMessageSent: (orderId: String) -> Unit,
     onReopenWhatsApp: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    targetWhatsAppDisplay: String = STORE_WHATSAPP_DISPLAY,
+    categoryTitle: String = ""
 ) {
     BackHandler(onBack = onBack)
 
@@ -138,7 +138,7 @@ fun DirectOrderScreen(
             Column(modifier = Modifier.weight(1f)) {
                 Text("تأكيد الطلب عبر واتساب", style = MaterialTheme.typography.headlineSmall)
                 Text(
-                    "راجع بياناتك واضغط لإرسال الطلب إلى $STORE_WHATSAPP_DISPLAY",
+                    "راجع بياناتك واضغط لإرسال الطلب مع صورة المنتج إلى $targetWhatsAppDisplay",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -185,7 +185,7 @@ fun DirectOrderScreen(
                     text = if (markedSentByCustomer) {
                         "طلبك الآن بحالة «قيد المعالجة» ويمكنك متابعته من شاشة تتبع الطلبات."
                     } else {
-                        "مهم: لا يُعد الطلب مؤكداً بمجرد فتح تطبيق واتساب. يتم تأكيد الطلب فعلياً فقط بعد أن تضغط إرسال داخل محادثة المتجر ($STORE_WHATSAPP_DISPLAY)."
+                        "مهم: لا يُعد الطلب مؤكداً بمجرد فتح تطبيق واتساب. يتم تأكيد الطلب فعلياً فقط بعد أن تضغط إرسال داخل محادثة المتجر ($targetWhatsAppDisplay)."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -195,14 +195,15 @@ fun DirectOrderScreen(
                 Button(
                     onClick = { onReopenWhatsApp(lastMessage) },
                     shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = WhatsAppGreen),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = BrandOrange,
+                        contentColor = com.example.ui.theme.BeigeOnAccent
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
                         .testTag("direct_order_reopen_whatsapp_button")
                 ) {
-                    Icon(Icons.Rounded.Share, null, modifier = Modifier.size(19.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
                     Text("إعادة فتح محادثة واتساب", fontWeight = FontWeight.Bold)
                 }
                 if (!markedSentByCustomer) {
@@ -257,7 +258,8 @@ fun DirectOrderScreen(
                                 ProductArtwork(
                                     artType = product.artType,
                                     contentDescription = product.title,
-                                    imagePath = product.imagePath
+                                    imagePath = product.imagePath,
+                                    imageUrl = product.imageUrl
                                 )
                             }
                             Column(modifier = Modifier.weight(1f)) {
@@ -440,7 +442,10 @@ fun DirectOrderScreen(
                                     productDetails = detailsText,
                                     quantity = quantity,
                                     totalPrice = totalPrice,
-                                    customerNotes = notes
+                                    customerNotes = notes,
+                                    categoryName = categoryTitle,
+                                    unitPrice = product.price,
+                                    productDescription = product.description
                                 )
                                 lastMessage = msg
                                 onCreatePendingOrderAndOpenWhatsApp(
@@ -459,7 +464,10 @@ fun DirectOrderScreen(
                         }
                     },
                     shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = WhatsAppGreen),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = BrandOrange,
+                        contentColor = com.example.ui.theme.BeigeOnAccent
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
@@ -467,10 +475,8 @@ fun DirectOrderScreen(
                         .height(54.dp)
                         .testTag("direct_order_whatsapp_button")
                 ) {
-                    Icon(Icons.Rounded.Share, null, modifier = Modifier.size(20.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "تأكيد الطلب عبر واتساب",
+                        text = "تأكيد الطلب",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                         color = com.example.ui.theme.BeigeOnAccent
                     )

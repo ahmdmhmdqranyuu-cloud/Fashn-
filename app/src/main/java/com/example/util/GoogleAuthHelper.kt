@@ -36,7 +36,7 @@ fun launchAdminGoogleSignIn(
     context: Context,
     credentialManager: CredentialManager,
     scope: CoroutineScope,
-    onAuthSuccess: (uid: String, email: String?, displayName: String?) -> Unit,
+    onAuthSuccess: (uid: String, email: String?, emailVerified: Boolean, displayName: String?) -> Unit,
     onAuthError: (String) -> Unit,
     onAuthCancelled: () -> Unit = {}
 ) {
@@ -72,7 +72,7 @@ fun launchAdminGoogleSignIn(
                     .await()
                 val user = authResult.user
                 if (user != null) {
-                    onAuthSuccess(user.uid, user.email, user.displayName)
+                    onAuthSuccess(user.uid, user.email, user.isEmailVerified, user.displayName)
                 } else {
                     onAuthError("لم يتم استرجاع بيانات الحساب بعد تسجيل الدخول")
                 }

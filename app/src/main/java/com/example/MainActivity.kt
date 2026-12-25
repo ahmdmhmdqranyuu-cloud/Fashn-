@@ -56,9 +56,21 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.OutlinedButton
+import androidx.credentials.CredentialManager
+import com.example.data.CatalogData
 import com.example.data.cloud.CloudCatalogRepository
 import com.example.data.local.LocalStoreDatabase
 import com.example.data.local.LocalStoreRepository
+import com.example.data.model.AdminAuthState
+import com.example.data.model.APPROVED_SUPER_ADMIN_EMAIL
 import com.example.data.model.AppTab
 import com.example.data.model.OverlayScreen
 import com.example.ui.StoreViewModel
@@ -90,7 +102,11 @@ import com.example.util.ProductShareHelper
 import com.example.util.StoreNotificationHelper
 import com.example.util.buildOrderWhatsAppMessage
 import com.example.util.configureAppCheck
+import com.example.util.formatWhatsAppDisplay
+import com.example.util.launchAdminGoogleSignIn
 import com.example.util.openWhatsAppOrder
+import com.example.util.resolveProductWhatsAppNumber
+import com.example.util.signOutAdminGoogle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -220,6 +236,12 @@ fun AlfashnStoreApp(
         }
     }
 
+    LaunchedEffect(cloudCatalogRepo) {
+        if (cloudCatalogRepo != null) {
+            viewModel.syncPublicCatalogOnStartup(cloudCatalogRepo)
+        }
+    }
+
     AlfashnStoreTheme(darkTheme = uiState.darkThemeEnabled) {
         val currentOverlay = uiState.currentOverlay
 
@@ -288,7 +310,8 @@ fun AlfashnStoreApp(
                                         )
                                     },
                                     onDeleteReview = viewModel::deleteProductReview,
-                                    subcategoryTitle = uiState.subcategoryById(product.subcategoryId)?.title
+                                    subcategoryTitle = uiState.subcategoryById(product.subcategoryId)?.title,
+                                    defaultWhatsAppNumber = uiState.defaultWhatsAppNumber
                                 )
                             } else {
                                 viewModel.popOverlay()
@@ -298,6 +321,9 @@ fun AlfashnStoreApp(
                         is OverlayScreen.DirectWhatsAppOrder -> {
                             val product = uiState.productById(target.productId)
                             if (product != null) {
+                                val targetWaNumber = resolveProductWhatsAppNumber(product, uiState.defaultWhatsAppNumber)
+                                val targetWaDisplay = formatWhatsAppDisplay(targetWaNumber)
+                                val categoryTitle = CatalogData.categoryById(product.categoryId).title
                                 DirectOrderScreen(
                                     product = product,
                                     initialVariant = target.variant,
@@ -319,24 +345,32 @@ fun AlfashnStoreApp(
                                             notes = notes,
                                             onCreated = { createdId ->
                                                 onSavedOrderId(createdId)
-                                                val opened = openWhatsAppOrder(context, message)
-                                                if (!opened) {
-                                                    scope.launch {
-                                                        snackbarHostState.showSnackbar("تعذر فتح واتساب على هذا الجهاز")
-                                                    }
+                                                scope.launch {
+                                                    val result = ProductShareHelper.sendOrderWithImageToWhatsApp(
+                                                        context = context,
+                                                        product = product,
+                                                        message = message,
+                                                        targetNumber = targetWaNumber
+                                                    )
+                                                    snackbarHostState.showSnackbar(result.userNotice)
                                                 }
                                             }
                                         )
                                     },
                                     onConfirmMessageSent = viewModel::confirmDirectOrderSent,
                                     onReopenWhatsApp = { message ->
-                                        val opened = openWhatsAppOrder(context, message)
-                                        if (!opened) {
-                                            scope.launch {
-                                                snackbarHostState.showSnackbar("تعذر فتح واتساب على هذا الجهاز")
-                                            }
+                                        scope.launch {
+                                            val result = ProductShareHelper.sendOrderWithImageToWhatsApp(
+                                                context = context,
+                                                product = product,
+                                                message = message,
+                                                targetNumber = targetWaNumber
+                                            )
+                                            snackbarHostState.showSnackbar(result.userNotice)
                                         }
-                                    }
+                                    },
+                                    targetWhatsAppDisplay = targetWaDisplay,
+                                    categoryTitle = categoryTitle
                                 )
                             } else {
                                 viewModel.popOverlay()
@@ -378,7 +412,7 @@ fun AlfashnStoreApp(
                                     }
                                 },
                                 onSendDailyOfferAlert = viewModel::sendDailyOfferAlertNow,
-                                onAdminTriggerDoubleTap = viewModel::openAdminPasswordDialog
+                                onAdminTriggerDoubleTap = {}
                             )
                         }
 
@@ -398,7 +432,7 @@ fun AlfashnStoreApp(
                                 onOpenLoyalty = viewModel::openLoyalty,
                                 onSubmitOrder = viewModel::submitOrder,
                                 onSendWhatsAppMessage = { message ->
-                                    val opened = openWhatsAppOrder(context, message)
+                                    val opened = openWhatsAppOrder(context, message, uiState.defaultWhatsAppNumber)
                                     if (!opened) {
                                         scope.launch {
                                             snackbarHostState.showSnackbar("تعذر فتح واتساب على هذا الجهاز")
@@ -413,12 +447,40 @@ fun AlfashnStoreApp(
                         }
 
                         OverlayScreen.ProductManagement -> {
+                            val adminCredentialManager = remember(context) { CredentialManager.create(context) }
                             ProductManagementScreen(
                                 uiState = uiState,
                                 onBack = viewModel::popOverlay,
-                                onSaveProduct = viewModel::saveProduct,
+                                onSaveProduct = { productId, cat, title, subtitle, desc, merchant, price, oldPrice, stock, art, imagePath, variants, colors, featured, best, isVisible, subId, rx, imageUrl, whatsappNumber, clearImg, clearWa, onSaved ->
+                                    viewModel.saveProduct(
+                                        productId = productId,
+                                        categoryId = cat,
+                                        title = title,
+                                        subtitle = subtitle,
+                                        description = desc,
+                                        merchant = merchant,
+                                        price = price,
+                                        oldPrice = oldPrice,
+                                        stockQty = stock,
+                                        artType = art,
+                                        imagePath = imagePath,
+                                        variants = variants,
+                                        colors = colors,
+                                        featuredOffer = featured,
+                                        bestSeller = best,
+                                        isVisible = isVisible,
+                                        subcategoryId = subId,
+                                        requiresPrescription = rx,
+                                        imageUrl = imageUrl,
+                                        whatsappNumber = whatsappNumber,
+                                        clearImageUrl = clearImg,
+                                        clearWhatsappNumber = clearWa,
+                                        cloudRepository = cloudCatalogRepo,
+                                        onSaved = onSaved
+                                    )
+                                },
                                 onToggleVisibility = viewModel::toggleProductVisibility,
-                                onDeleteProduct = viewModel::deleteProduct,
+                                onDeleteProduct = { id -> viewModel.deleteProduct(id, cloudCatalogRepo) },
                                 onSaveDiscountBanner = viewModel::saveDiscountBanner,
                                 onDeleteDiscountBanner = viewModel::deleteDiscountBanner,
                                 onReorderDiscountBanners = viewModel::reorderDiscountBanners,
@@ -432,12 +494,15 @@ fun AlfashnStoreApp(
                                 onDeleteManager = viewModel::deleteCategoryManager,
                                 onAdvanceOrderStatus = viewModel::advanceOrderStatus,
                                 onOpenOrderWhatsApp = { order ->
-                                    val opened = openWhatsAppOrder(context, buildOrderWhatsAppMessage(order))
+                                    val opened = openWhatsAppOrder(context, buildOrderWhatsAppMessage(order), uiState.defaultWhatsAppNumber)
                                     if (!opened) {
                                         scope.launch {
                                             snackbarHostState.showSnackbar("تعذر فتح واتساب على هذا الجهاز")
                                         }
                                     }
+                                },
+                                onSaveDefaultWhatsApp = { rawNumber, onResult ->
+                                    viewModel.saveDefaultWhatsAppNumber(rawNumber, cloudCatalogRepo, onResult)
                                 },
                                 onCloudAuthChanged = viewModel::markCloudAdminAuthenticated,
                                 onTriggerCloudSync = {
@@ -449,7 +514,13 @@ fun AlfashnStoreApp(
                                         }
                                     }
                                 },
-                                onLogoutAdmin = viewModel::logoutAdminSession
+                                onLogoutAdmin = {
+                                    signOutAdminGoogle(
+                                        credentialManager = adminCredentialManager,
+                                        scope = scope,
+                                        onSignOutComplete = { viewModel.logoutAdminSession() }
+                                    )
+                                }
                             )
                         }
 
@@ -459,7 +530,7 @@ fun AlfashnStoreApp(
                                 onBack = viewModel::popOverlay,
                                 onAdvanceOrderStatus = viewModel::advanceOrderStatus,
                                 onSendWhatsApp = { order ->
-                                    val opened = openWhatsAppOrder(context, buildOrderWhatsAppMessage(order))
+                                    val opened = openWhatsAppOrder(context, buildOrderWhatsAppMessage(order), uiState.defaultWhatsAppNumber)
                                     if (!opened) {
                                         scope.launch {
                                             snackbarHostState.showSnackbar("تعذر فتح واتساب على هذا الجهاز")
@@ -484,7 +555,8 @@ fun AlfashnStoreApp(
                         OverlayScreen.PrivacyPolicy -> {
                             LegalDocumentScreen(
                                 isPrivacyPolicy = true,
-                                onBack = viewModel::popOverlay
+                                onBack = viewModel::popOverlay,
+                                onAdminShieldDoubleTap = viewModel::openAdminPasswordDialog
                             )
                         }
 
@@ -569,7 +641,7 @@ fun AlfashnStoreApp(
                                 onOpenLoyalty = viewModel::openLoyalty,
                                 onAdvanceOrderStatus = viewModel::advanceOrderStatus,
                                 onSendOrderWhatsApp = { order ->
-                                    val opened = openWhatsAppOrder(context, buildOrderWhatsAppMessage(order))
+                                    val opened = openWhatsAppOrder(context, buildOrderWhatsAppMessage(order), uiState.defaultWhatsAppNumber)
                                     if (!opened) {
                                         scope.launch {
                                             snackbarHostState.showSnackbar("تعذر فتح واتساب على هذا الجهاز")
@@ -578,6 +650,7 @@ fun AlfashnStoreApp(
                                 },
                                 onOpenPrivacyPolicy = viewModel::openPrivacyPolicy,
                                 onOpenTermsOfUse = viewModel::openTermsOfUse,
+                                onAdminShieldDoubleTap = viewModel::openAdminPasswordDialog,
                                 onDeleteAccountAndData = viewModel::deleteAllAccountData,
                                 onSignOut = viewModel::signOutLocal
                             )
@@ -608,25 +681,97 @@ fun AlfashnStoreApp(
         }
 
         if (uiState.showAdminPasswordDialog) {
-            AdminPasswordDialog(
-                errorMessage = uiState.adminPasswordError,
+            val adminCredentialManager = remember(context) { CredentialManager.create(context) }
+            AdminLoginGateDialog(
+                authState = uiState.adminAuthState,
+                signedInEmail = cloudCatalogRepo?.currentUserEmail(),
+                isCloudAvailable = cloudCatalogRepo != null,
                 onDismiss = viewModel::dismissAdminPasswordDialog,
-                onSubmit = { password -> viewModel.submitAdminOrManagerPassword(password) }
+                onSignInWithGoogle = {
+                    if (cloudCatalogRepo == null) {
+                        viewModel.setAdminAuthError("خدمات Firebase السحابية غير متاحة حالياً")
+                    } else {
+                        viewModel.setAdminAuthenticating()
+                        launchAdminGoogleSignIn(
+                            context = context,
+                            credentialManager = adminCredentialManager,
+                            scope = scope,
+                            onAuthSuccess = { uid, email, emailVerified, displayName ->
+                                viewModel.authenticateAndSyncAdmin(
+                                    cloudRepository = cloudCatalogRepo,
+                                    uid = uid,
+                                    email = email,
+                                    emailVerified = emailVerified,
+                                    displayName = displayName,
+                                    onUnauthorized = {
+                                        signOutAdminGoogle(
+                                            credentialManager = adminCredentialManager,
+                                            scope = scope
+                                        )
+                                    }
+                                )
+                            },
+                            onAuthError = { msg -> viewModel.setAdminAuthError(msg) },
+                            onAuthCancelled = { viewModel.resetAdminAuthToLocked() }
+                        )
+                    }
+                },
+                onContinueExistingSession = {
+                    val repo = cloudCatalogRepo ?: return@AdminLoginGateDialog
+                    val uid = repo.currentUserUid() ?: return@AdminLoginGateDialog
+                    viewModel.authenticateAndSyncAdmin(
+                        cloudRepository = repo,
+                        uid = uid,
+                        email = repo.currentUserEmail(),
+                        emailVerified = repo.isCurrentUserEmailVerified(),
+                        displayName = null,
+                        onUnauthorized = {
+                            signOutAdminGoogle(
+                                credentialManager = adminCredentialManager,
+                                scope = scope
+                            )
+                        }
+                    )
+                },
+                onRetrySync = {
+                    val repo = cloudCatalogRepo ?: return@AdminLoginGateDialog
+                    viewModel.retryAdminSync(
+                        cloudRepository = repo,
+                        onUnauthorized = {
+                            signOutAdminGoogle(
+                                credentialManager = adminCredentialManager,
+                                scope = scope
+                            )
+                        }
+                    )
+                },
+                onSignOut = {
+                    signOutAdminGoogle(
+                        credentialManager = adminCredentialManager,
+                        scope = scope,
+                        onSignOutComplete = { viewModel.resetAdminAuthToLocked() }
+                    )
+                }
             )
         }
     }
 }
 
 @Composable
-private fun AdminPasswordDialog(
-    errorMessage: String?,
+private fun AdminLoginGateDialog(
+    authState: AdminAuthState,
+    signedInEmail: String?,
+    isCloudAvailable: Boolean,
     onDismiss: () -> Unit,
-    onSubmit: (String) -> Unit
+    onSignInWithGoogle: () -> Unit,
+    onContinueExistingSession: () -> Unit,
+    onRetrySync: () -> Unit,
+    onSignOut: () -> Unit
 ) {
-    var password by remember { mutableStateOf("") }
+    val isBusy = authState is AdminAuthState.Authenticating || authState is AdminAuthState.Syncing
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isBusy) onDismiss() },
         icon = {
             Icon(
                 imageVector = Icons.Rounded.Shield,
@@ -636,51 +781,141 @@ private fun AdminPasswordDialog(
         },
         title = {
             Text(
-                text = "دخول لوحة الإدارة",
+                text = "دخول المدير العام (مغلق)",
                 fontWeight = FontWeight.ExtraBold
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "أدخل كلمة المرور للمتابعة إلى إدارة المنتجات.",
+                    text = "لوحة الإدارة مغلقة بالكامل حتى تسجيل الدخول بحساب Google المعتمد ($APPROVED_SUPER_ADMIN_EMAIL) أو مدير قسم مفعّل وإتمام المزامنة السحابية بنجاح.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text("كلمة المرور") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    isError = errorMessage != null,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("admin_password_input")
-                )
-                errorMessage?.let {
+
+                when (authState) {
+                    AdminAuthState.Locked -> {
+                        if (!signedInEmail.isNullOrBlank()) {
+                            Text(
+                                text = "حساب محفوظ: $signedInEmail",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = BrandOrange
+                            )
+                        }
+                    }
+                    AdminAuthState.Authenticating -> {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            CircularProgressIndicator(color = BrandOrange, modifier = Modifier.size(30.dp))
+                            Text("جارٍ التحقق من صلاحيات الحساب...", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    is AdminAuthState.Syncing -> {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            CircularProgressIndicator(color = BrandOrange, modifier = Modifier.size(30.dp))
+                            Text(
+                                authState.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.testTag("admin_syncing_message")
+                            )
+                        }
+                    }
+                    is AdminAuthState.AuthError -> {
+                        Text(
+                            text = authState.message,
+                            color = BadgeRed,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.testTag("admin_auth_error_text")
+                        )
+                    }
+                    is AdminAuthState.SyncFailed -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Rounded.Warning, contentDescription = null, tint = BadgeRed, modifier = Modifier.size(20.dp))
+                            Text(
+                                text = authState.message,
+                                color = BadgeRed,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.testTag("admin_sync_failed_text")
+                            )
+                            Text(
+                                text = "لن تُفتح لوحة الإدارة ولن تُعرض أي بيانات قديمة قبل نجاح المزامنة.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    is AdminAuthState.Unlocked -> Unit
+                }
+
+                if (!isCloudAvailable) {
                     Text(
-                        text = it,
+                        text = "تعذر تهيئة Firebase في هذا الإصدار.",
                         color = BadgeRed,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.testTag("admin_password_error")
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
             }
         },
         confirmButton = {
-            Button(
-                onClick = { onSubmit(password) },
-                colors = ButtonDefaults.buttonColors(containerColor = BrandOrange),
-                modifier = Modifier.testTag("admin_password_submit_button")
-            ) {
-                Text("دخول")
+            when {
+                isBusy -> Unit
+                authState is AdminAuthState.SyncFailed -> {
+                    Button(
+                        onClick = onRetrySync,
+                        colors = ButtonDefaults.buttonColors(containerColor = BrandOrange),
+                        modifier = Modifier.testTag("admin_sync_retry_button")
+                    ) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("إعادة المحاولة")
+                    }
+                }
+                !signedInEmail.isNullOrBlank() && authState is AdminAuthState.Locked -> {
+                    Button(
+                        onClick = onContinueExistingSession,
+                        colors = ButtonDefaults.buttonColors(containerColor = BrandOrange),
+                        modifier = Modifier.testTag("admin_continue_sync_button")
+                    ) {
+                        Text("مزامنة وفتح اللوحة")
+                    }
+                }
+                else -> {
+                    Button(
+                        onClick = onSignInWithGoogle,
+                        enabled = isCloudAvailable,
+                        colors = ButtonDefaults.buttonColors(containerColor = BrandOrange),
+                        modifier = Modifier.testTag("admin_google_gate_signin_button")
+                    ) {
+                        Text("تسجيل الدخول بـ Google")
+                    }
+                }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("إلغاء")
+            if (!isBusy) {
+                Column(horizontalAlignment = Alignment.End) {
+                    if (!signedInEmail.isNullOrBlank()) {
+                        OutlinedButton(
+                            onClick = onSignOut,
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("admin_gate_signout_button")
+                        ) {
+                            Text("تغيير الحساب / خروج")
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                    }
+                    TextButton(onClick = onDismiss) {
+                        Text("إلغاء")
+                    }
+                }
             }
         },
         modifier = Modifier.testTag("admin_password_dialog")

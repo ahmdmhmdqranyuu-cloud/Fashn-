@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.model.CategoryId
 import com.example.data.model.ProductArtType
@@ -216,8 +217,19 @@ fun ProductArtwork(
     artType: ProductArtType,
     contentDescription: String,
     modifier: Modifier = Modifier,
-    imagePath: String? = null
+    imagePath: String? = null,
+    imageUrl: String? = null
 ) {
+    val cleanUrl = imageUrl?.trim().takeIf { !it.isNullOrBlank() && it.startsWith("https://") }
+    if (cleanUrl != null) {
+        AsyncImage(
+            model = cleanUrl,
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
+        return
+    }
     val customBitmap = androidx.compose.runtime.remember(imagePath) {
         if (!imagePath.isNullOrBlank()) {
             com.example.util.ImageStorageHelper.decodeSampledBitmap(imagePath)

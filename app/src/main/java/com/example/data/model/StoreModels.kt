@@ -108,11 +108,16 @@ data class Product(
     val isBestSeller: Boolean = false,
     val managedInCloud: Boolean = false,
     val imagePath: String? = null,
+    val imageUrl: String? = null,
+    val whatsappNumber: String? = null,
     val isVisible: Boolean = true,
     val isCustom: Boolean = false,
     val subcategoryId: String? = null,
     val requiresPrescription: Boolean = false
 ) {
+    val effectiveImageSource: String?
+        get() = imageUrl?.takeIf { it.startsWith("https://") } ?: imagePath?.takeIf { it.isNotBlank() }
+
     val discountPercent: Int?
         get() = oldPrice?.takeIf { it > price }?.let {
             (((it - price) / it) * 100.0).toInt()

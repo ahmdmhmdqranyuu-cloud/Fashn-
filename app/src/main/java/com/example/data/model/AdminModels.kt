@@ -114,6 +114,22 @@ data class CustomerSummary(
     val loyaltyPoints: Long
 )
 
+const val APPROVED_SUPER_ADMIN_EMAIL = "ahmdmhmdqranyu@gmail.com"
+
+fun isApprovedSuperAdminEmail(email: String?, emailVerified: Boolean = true): Boolean {
+    if (!emailVerified) return false
+    return email?.trim()?.lowercase() == APPROVED_SUPER_ADMIN_EMAIL
+}
+
+sealed interface AdminAuthState {
+    data object Locked : AdminAuthState
+    data object Authenticating : AdminAuthState
+    data class AuthError(val message: String) : AdminAuthState
+    data class Syncing(val message: String) : AdminAuthState
+    data class SyncFailed(val message: String, val canRetry: Boolean = true) : AdminAuthState
+    data class Unlocked(val session: AdminSession, val lastSyncedAtMillis: Long) : AdminAuthState
+}
+
 sealed interface CloudSyncStatus {
     data object Offline : CloudSyncStatus
     data class Syncing(val message: String) : CloudSyncStatus

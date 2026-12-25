@@ -20,13 +20,36 @@ import com.example.data.model.CategoryId
 import com.example.data.model.Product
 import com.example.data.model.ProductArtType
 import com.example.ui.components.formatEgp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+
+enum class OrderShareStatus {
+    OPENED_WHATSAPP,
+    OPENED_WHATSAPP_BUSINESS,
+    OPENED_CHOOSER,
+    TEXT_ONLY_FALLBACK,
+    FAILED
+}
+
+data class OrderShareResult(
+    val status: OrderShareStatus,
+    val targetNumber: String,
+    val attachedImage: Boolean,
+    val usedFallback: Boolean,
+    val userNotice: String
+)
 
 object ProductShareHelper {
 
     const val DEEP_LINK_SCHEME = "alfashnstore"
     const val DEEP_LINK_HOST = "product"
+    private const val WHATSAPP_PACKAGE = "com.whatsapp"
+    private const val WHATSAPP_BUSINESS_PACKAGE = "com.whatsapp.w4b"
+    private const val MAX_DOWNLOAD_BYTES = 8 * 1024 * 1024
 
     fun buildProductDeepLink(productId: String): String {
         val cleanId = Uri.encode(productId.trim())
@@ -145,6 +168,177 @@ object ProductShareHelper {
                 targetFile
             )
         }.getOrNull()
+    }
+
+    suspend fun prepareOrderImageUri(context: Context, product: Product): Uri? =
+        withContext(Dispatchers.IO) {
+            val cloudUrl = product.imageUrl?.trim().orEmpty()
+            if (cloudUrl.startsWith("https://")) {
+                val downloaded = downloadCloudImageToCache(context, product.id, cloudUrl)
+                if (downloaded != null) return@withContext downloaded
+            }
+            resolveShareableImageUri(context, product)
+        }
+
+    private fun downloadCloudImageToCache(
+        context: Context,
+        productId: String,
+        imageUrl: String
+    ): Uri? = runCatching {
+        val shareDir = File(context.cacheDir, "shared_images").apply { mkdirs() }
+        val safeName = productId.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+        val targetFile = File(shareDir, "order_${safeName}_${imageUrl.hashCode().toUInt()}.jpg")
+
+        val conn = (URL(imageUrl).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 10_000
+            readTimeout = 15_000
+            instanceFollowRedirects = true
+            requestMethod = "GET"
+        }
+        try {
+            val code = conn.responseCode
+            if (code !in 200..299) return@runCatching null
+            val contentLength = conn.contentLengthLong
+            if (contentLength > MAX_DOWNLOAD_BYTES) return@runCatching null
+
+            conn.inputStream.use { input ->
+                FileOutputStream(targetFile).use { output ->
+                    val buffer = ByteArray(8 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read == -1) break
+                        total += read
+                        if (total > MAX_DOWNLOAD_BYTES) return@runCatching null
+                        output.write(buffer, 0, read)
+                    }
+                }
+            }
+            if (targetFile.length() == 0L) return@runCatching null
+        } finally {
+            conn.disconnect()
+        }
+
+        FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            targetFile
+        )
+    }.getOrNull()
+
+    fun buildWhatsAppOrderImageIntent(
+        context: Context,
+        imageUri: Uri,
+        message: String,
+        targetNumber: String,
+        targetPackage: String? = WHATSAPP_PACKAGE
+    ): Intent {
+        val cleanNumber = normalizeWhatsAppNumber(targetNumber, fallback = STORE_WHATSAPP_NUMBER)
+        return Intent(Intent.ACTION_SEND).apply {
+            type = "image/jpeg"
+            putExtra(Intent.EXTRA_STREAM, imageUri)
+            putExtra(Intent.EXTRA_TEXT, message)
+            putExtra("jid", "$cleanNumber@s.whatsapp.net")
+            clipData = ClipData.newUri(context.contentResolver, "صورة المنتج", imageUri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (!targetPackage.isNullOrBlank()) {
+                setPackage(targetPackage)
+            }
+        }
+    }
+
+    suspend fun sendOrderWithImageToWhatsApp(
+        context: Context,
+        product: Product,
+        message: String,
+        targetNumber: String
+    ): OrderShareResult {
+        val cleanNumber = normalizeWhatsAppNumber(targetNumber, fallback = STORE_WHATSAPP_NUMBER)
+        val imageUri = prepareOrderImageUri(context, product)
+
+        if (imageUri != null) {
+            val attempts = listOf(
+                WHATSAPP_PACKAGE to OrderShareStatus.OPENED_WHATSAPP,
+                WHATSAPP_BUSINESS_PACKAGE to OrderShareStatus.OPENED_WHATSAPP_BUSINESS
+            )
+            for ((pkg, status) in attempts) {
+                val intent = buildWhatsAppOrderImageIntent(
+                    context = context,
+                    imageUri = imageUri,
+                    message = message,
+                    targetNumber = cleanNumber,
+                    targetPackage = pkg
+                )
+                val opened = try {
+                    context.startActivity(intent)
+                    true
+                } catch (_: ActivityNotFoundException) {
+                    false
+                } catch (_: Exception) {
+                    false
+                }
+                if (opened) {
+                    return OrderShareResult(
+                        status = status,
+                        targetNumber = cleanNumber,
+                        attachedImage = true,
+                        usedFallback = false,
+                        userNotice = "تم تجهيز صورة المنتج والتفاصيل وفتح واتساب — اضغط إرسال داخل واتساب لإتمام تأكيد الطلب."
+                    )
+                }
+            }
+
+            // Fallback: system Sharesheet with the actual image + full text
+            val chooserIntent = Intent.createChooser(
+                buildWhatsAppOrderImageIntent(
+                    context = context,
+                    imageUri = imageUri,
+                    message = message,
+                    targetNumber = cleanNumber,
+                    targetPackage = null
+                ),
+                "إرسال الطلب مع صورة المنتج إلى واتساب (+$cleanNumber)"
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val chooserOpened = try {
+                context.startActivity(chooserIntent)
+                true
+            } catch (_: Exception) {
+                false
+            }
+            if (chooserOpened) {
+                return OrderShareResult(
+                    status = OrderShareStatus.OPENED_CHOOSER,
+                    targetNumber = cleanNumber,
+                    attachedImage = true,
+                    usedFallback = true,
+                    userNotice = "اختر واتساب من قائمة المشاركة لإرسال صورة المنتج وتفاصيل الطلب إلى +$cleanNumber."
+                )
+            }
+        }
+
+        // Last-resort fallback: text-only wa.me link (clearly informs user image could not be attached)
+        val openedText = openWhatsAppOrder(context, message, cleanNumber)
+        return if (openedText) {
+            OrderShareResult(
+                status = OrderShareStatus.TEXT_ONLY_FALLBACK,
+                targetNumber = cleanNumber,
+                attachedImage = false,
+                usedFallback = true,
+                userNotice = "تم فتح واتساب بالنص فقط لأن إرفاق الصورة تعذر على هذا الجهاز — يرجى إرفاق الصورة يدوياً ثم الضغط إرسال."
+            )
+        } else {
+            OrderShareResult(
+                status = OrderShareStatus.FAILED,
+                targetNumber = cleanNumber,
+                attachedImage = false,
+                usedFallback = true,
+                userNotice = "تعذر فتح واتساب. تأكد من تثبيت التطبيق أو اضغط إعادة الفتح."
+            )
+        }
     }
 
     private fun loadDrawableForShare(context: Context, product: Product): Bitmap? {

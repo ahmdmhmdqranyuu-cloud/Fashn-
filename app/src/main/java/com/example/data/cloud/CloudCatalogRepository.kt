@@ -84,6 +84,8 @@ data class CloudCatalogProduct(
     val reviewCount: Long = 1L,
     val requiresPrescription: Boolean = false,
     val visible: Boolean = true,
+    val imageUrl: String? = null,
+    val whatsappNumber: String? = null,
     val updatedBy: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
@@ -108,9 +110,19 @@ data class CloudCatalogProduct(
         managedInCloud = true,
         isVisible = visible,
         subcategoryId = subcategoryId,
-        requiresPrescription = requiresPrescription
+        requiresPrescription = requiresPrescription,
+        imageUrl = imageUrl?.takeIf { it.isNotBlank() },
+        whatsappNumber = whatsappNumber?.takeIf { it.isNotBlank() }
     )
 }
+
+@Keep
+@IgnoreExtraProperties
+data class CloudStoreWhatsAppSettings(
+    val defaultWhatsAppNumber: String = "",
+    val updatedBy: String = "",
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
 
 @Keep
 @IgnoreExtraProperties
@@ -215,6 +227,8 @@ class CloudCatalogRepository(
             ?: throw IllegalStateException("يجب تسجيل الدخول بحساب Google أولاً للمزامنة السحابية")
 
     fun currentUserUid(): String? = auth.currentUser?.uid
+    fun currentUserEmail(): String? = auth.currentUser?.email
+    fun isCurrentUserEmailVerified(): Boolean = auth.currentUser?.isEmailVerified == true
 
     fun observeCatalogProducts(): Flow<List<Product>> = observeCollection(
         path = "catalogProducts",
@@ -263,6 +277,94 @@ class CloudCatalogRepository(
         }
     }
 
+    suspend fun fetchAllCatalogProducts(): Result<List<Product>> = fetchCollection(
+        path = "catalogProducts",
+        mapper = { snap ->
+            snap.toObjects(CloudCatalogProduct::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                .map { it.toDomain() }
+        }
+    )
+
+    suspend fun fetchAllSubcategories(): Result<List<StoreSubcategory>> = fetchCollection(
+        path = "catalogSubcategories",
+        mapper = { snap ->
+            snap.toObjects(CloudCatalogSubcategory::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                .map { it.toDomain() }
+        }
+    )
+
+    suspend fun fetchAllDiscountBanners(): Result<List<DiscountBannerItem>> = fetchCollection(
+        path = "discountBanners",
+        mapper = { snap ->
+            snap.toObjects(CloudDiscountBanner::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                .map { it.toDomain() }
+        }
+    )
+
+    suspend fun fetchAllTransportServices(): Result<List<TransportService>> = fetchCollection(
+        path = "transportServices",
+        mapper = { snap ->
+            snap.toObjects(CloudTransportService::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                .map { it.toDomain() }
+        }
+    )
+
+    suspend fun fetchAllAdminAccounts(): Result<List<CategoryManager>> = fetchCollection(
+        path = "admins",
+        mapper = { snap ->
+            snap.toObjects(CloudAdminAccount::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                .map { it.toDomain() }
+        }
+    )
+
+    suspend fun fetchDefaultWhatsAppNumber(): Result<String?> {
+        val path = "storeSettings/whatsapp"
+        return try {
+            val snap = db.collection("storeSettings").document("whatsapp").get().await()
+            val number = snap.getString("defaultWhatsAppNumber")?.trim()?.takeIf { it.isNotEmpty() }
+            Result.success(number)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.GET, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeDefaultWhatsAppNumber(): Flow<String?> = flow {
+        emitAll(
+            db.collection("storeSettings").document("whatsapp")
+                .snapshots()
+                .map { snap -> snap.getString("defaultWhatsAppNumber")?.trim()?.takeIf { it.isNotEmpty() } }
+                .catch { error ->
+                    if (error is CancellationException) throw error
+                    emit(null)
+                }
+        )
+    }
+
+    suspend fun upsertDefaultWhatsAppNumber(normalizedNumber: String): Result<Unit> {
+        val path = "storeSettings/whatsapp"
+        return try {
+            val uid = requireUserId()
+            val clean = normalizedNumber.filter { it in '0'..'9' }
+            require(clean.length in 8..15) { "رقم واتساب غير صالح" }
+            val ref = db.collection("storeSettings").document("whatsapp")
+            val payload = mapOf(
+                "defaultWhatsAppNumber" to clean,
+                "updatedBy" to uid,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            ref.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun upsertCatalogProduct(product: Product): Result<Unit> {
         val docId = safeDocId(product.id)
         val path = "catalogProducts/$docId"
@@ -290,6 +392,16 @@ class CloudCatalogRepository(
                 "updatedBy" to uid,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
+            val cleanImageUrl = product.imageUrl?.trim()?.takeIf { it.startsWith("https://") }?.take(1000)
+            if (cleanImageUrl != null) {
+                base["imageUrl"] = cleanImageUrl
+            }
+            val cleanWhatsapp = product.whatsappNumber?.filter { it in '0'..'9' }?.take(25).orEmpty()
+            if (cleanWhatsapp.isNotEmpty()) {
+                base["whatsappNumber"] = cleanWhatsapp
+            } else if (existing.exists()) {
+                base["whatsappNumber"] = ""
+            }
             if (existing.exists()) {
                 ref.update(base.filterValues { it != null }).await()
             } else {
@@ -303,6 +415,21 @@ class CloudCatalogRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteCatalogProduct(productId: String): Result<Unit> {
+        val docId = safeDocId(productId)
+        val path = "catalogProducts/$docId"
+        return try {
+            requireUserId()
+            db.collection("catalogProducts").document(docId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
             Result.failure(e)
         }
     }
@@ -417,7 +544,7 @@ class CloudCatalogRepository(
                 "displayName" to manager.displayName.trim().take(100),
                 "email" to manager.email.trim().lowercase().takeIf { it.isNotBlank() }?.take(160),
                 "role" to manager.role.name,
-                "assignedCategories" to manager.assignedCategories.map { it.name }.take(10),
+                "assignedCategories" to manager.assignedCategories.map { it.name }.take(21),
                 "canManageDiscounts" to manager.canManageDiscounts,
                 "canManageSubcategories" to manager.canManageSubcategories,
                 "canManageOrders" to manager.canManageOrders,
@@ -463,5 +590,18 @@ class CloudCatalogRepository(
                     throw error
                 }
         )
+    }
+
+    private suspend fun <T> fetchCollection(
+        path: String,
+        mapper: (com.google.firebase.firestore.QuerySnapshot) -> List<T>
+    ): Result<List<T>> = try {
+        val snap = db.collection(path).get().await()
+        Result.success(mapper(snap))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        handleFirestoreError(e, OperationType.LIST, path)
+        Result.failure(e)
     }
 }

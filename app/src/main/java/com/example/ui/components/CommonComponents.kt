@@ -1220,7 +1220,8 @@ fun ProductCard(
                     ProductArtwork(
                         artType = product.artType,
                         contentDescription = product.title,
-                        imagePath = product.imagePath
+                        imagePath = product.imagePath,
+                        imageUrl = product.imageUrl
                     )
 
                     // Subtle glossy 3D top sheen

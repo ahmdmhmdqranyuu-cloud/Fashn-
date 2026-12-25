@@ -48,7 +48,16 @@ data class ProductOverrideEntity(
     val reviewCount: Int = 1,
     val updatedAt: Long = System.currentTimeMillis(),
     val subcategoryId: String? = null,
-    val requiresPrescription: Boolean = false
+    val requiresPrescription: Boolean = false,
+    val imageUrl: String? = null,
+    val whatsappNumber: String? = null
+)
+
+@Entity(tableName = "store_settings")
+data class StoreSettingEntity(
+    @PrimaryKey val key: String,
+    val value: String,
+    val updatedAt: Long = System.currentTimeMillis()
 )
 
 @Entity(tableName = "subcategories")
@@ -209,6 +218,9 @@ interface LocalStoreDao {
     // Product Overrides & Custom Products
     @Query("SELECT * FROM product_overrides ORDER BY updatedAt DESC")
     fun observeProductOverrides(): Flow<List<ProductOverrideEntity>>
+
+    @Query("SELECT * FROM product_overrides")
+    suspend fun getAllProductOverridesOnce(): List<ProductOverrideEntity>
 
     @Query("SELECT * FROM product_overrides WHERE id = :id LIMIT 1")
     suspend fun getProductOverride(id: String): ProductOverrideEntity?
@@ -376,6 +388,16 @@ interface LocalStoreDao {
 
     @Query("DELETE FROM category_managers WHERE id = :id")
     suspend fun deleteCategoryManager(id: String)
+
+    // Store Settings (e.g., global WhatsApp order receiver number)
+    @Query("SELECT * FROM store_settings WHERE `key` = :key LIMIT 1")
+    fun observeSetting(key: String): Flow<StoreSettingEntity?>
+
+    @Query("SELECT * FROM store_settings WHERE `key` = :key LIMIT 1")
+    suspend fun getSetting(key: String): StoreSettingEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSetting(entity: StoreSettingEntity)
 }
 
 @Database(
@@ -392,9 +414,10 @@ interface LocalStoreDao {
         SubcategoryEntity::class,
         DiscountBannerEntity::class,
         TransportServiceEntity::class,
-        CategoryManagerEntity::class
+        CategoryManagerEntity::class,
+        StoreSettingEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class LocalStoreDatabase : RoomDatabase() {
@@ -495,13 +518,29 @@ abstract class LocalStoreDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE product_overrides ADD COLUMN imageUrl TEXT")
+                db.execSQL("ALTER TABLE product_overrides ADD COLUMN whatsappNumber TEXT")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS store_settings (
+                        `key` TEXT NOT NULL PRIMARY KEY,
+                        value TEXT NOT NULL,
+                        updatedAt INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): LocalStoreDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     LocalStoreDatabase::class.java,
                     "alfashn_local_v2.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { INSTANCE = it }
             }

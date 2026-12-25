@@ -72,8 +72,16 @@ service cloud.firestore {
       return isSignedIn() && exists(adminDocPath()) && get(adminDocPath()).data.active == true;
     }
 
+    function isApprovedSuperAdminEmail() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email == 'ahmdmhmdqranyu@gmail.com';
+    }
+
     function isSuperAdmin() {
-      return hasActiveAdminDoc() && get(adminDocPath()).data.role == 'SUPER_ADMIN';
+      return isApprovedSuperAdminEmail() || (
+        hasActiveAdminDoc() && get(adminDocPath()).data.role == 'SUPER_ADMIN'
+      );
     }
 
     function canManageCategory(cat) {
@@ -102,7 +110,7 @@ service cloud.firestore {
       return data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
         (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
         data.role is string && data.role in ['SUPER_ADMIN', 'CATEGORY_MANAGER'] &&
-        data.assignedCategories is list && data.assignedCategories.size() <= 10 &&
+        data.assignedCategories is list && data.assignedCategories.size() <= 21 &&
         data.canManageDiscounts is bool &&
         data.canManageSubcategories is bool &&
         data.canManageOrders is bool &&
@@ -163,6 +171,18 @@ service cloud.firestore {
         data.bestSeller is bool &&
         data.rating is number && data.rating >= 0 && data.rating <= 5 &&
         data.reviewCount is int && data.reviewCount >= 0 && data.reviewCount <= 1000000 &&
+        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 1000 && data.imageUrl.matches('^https://.*'))) &&
+        (!('whatsappNumber' in data) || (data.whatsappNumber is string && data.whatsappNumber.size() <= 25 && data.whatsappNumber.matches('^[0-9]*$'))) &&
+        data.updatedBy is string && data.updatedBy == request.auth.uid &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidWhatsAppSettings(data) {
+      return data.defaultNumber is string &&
+        data.defaultNumber.size() >= 8 &&
+        data.defaultNumber.size() <= 20 &&
+        data.defaultNumber.matches('^[0-9]+$') &&
         data.updatedBy is string && data.updatedBy == request.auth.uid &&
         data.createdAt is timestamp && data.createdAt <= request.time &&
         data.updatedAt is timestamp && data.updatedAt <= request.time;
@@ -316,10 +336,10 @@ service cloud.firestore {
       allow delete: if isSuperAdmin() && isValidId(adminUid) && adminUid != request.auth.uid;
     }
 
-    // Shared Multi-User Catalog Products (RBAC-enforced writes)
+    // Shared Multi-User Catalog Products (public non-PII read, RBAC-enforced writes)
     match /catalogProducts/{productId} {
-      allow get: if isSignedIn() && isValidId(productId);
-      allow list: if isSignedIn();
+      allow get: if isValidId(productId);
+      allow list: if true;
 
       allow create: if isSignedIn() &&
         isValidId(productId) &&
@@ -334,7 +354,8 @@ service cloud.firestore {
           'categoryId', 'subcategoryId', 'title', 'subtitle', 'description',
           'merchant', 'price', 'oldPrice', 'stockQty', 'artType', 'variants',
           'colors', 'featuredOffer', 'bestSeller', 'rating', 'reviewCount',
-          'requiresPrescription', 'visible', 'updatedBy', 'createdAt', 'updatedAt'
+          'requiresPrescription', 'visible', 'imageUrl', 'whatsappNumber',
+          'updatedBy', 'createdAt', 'updatedAt'
         ]) &&
         isValidCatalogProduct(incoming());
 
@@ -348,7 +369,7 @@ service cloud.firestore {
           'categoryId', 'subcategoryId', 'title', 'subtitle', 'description',
           'merchant', 'price', 'oldPrice', 'stockQty', 'artType', 'variants',
           'colors', 'featuredOffer', 'bestSeller', 'requiresPrescription',
-          'visible', 'updatedBy', 'updatedAt'
+          'visible', 'imageUrl', 'whatsappNumber', 'updatedBy', 'updatedAt'
         ]);
 
       allow delete: if isSignedIn() &&
@@ -356,10 +377,30 @@ service cloud.firestore {
         canManageCategory(existing().categoryId);
     }
 
-    // Shared Catalog Subcategories (RBAC-enforced writes)
-    match /catalogSubcategories/{subcategoryId} {
-      allow get: if isSignedIn() && isValidId(subcategoryId);
+    // Store Global Settings (public WhatsApp number read, Super Admin write only)
+    match /storeSettings/{settingId} {
+      allow get: if settingId == 'whatsapp';
       allow list: if isSignedIn();
+
+      allow create: if isSuperAdmin() &&
+        settingId == 'whatsapp' &&
+        incoming().keys().hasAll(['defaultNumber', 'updatedBy', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['defaultNumber', 'updatedBy', 'createdAt', 'updatedAt']) &&
+        isValidWhatsAppSettings(incoming());
+
+      allow update: if isSuperAdmin() &&
+        settingId == 'whatsapp' &&
+        isValidWhatsAppSettings(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['defaultNumber', 'updatedBy', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // Shared Catalog Subcategories (public non-PII read, RBAC-enforced writes)
+    match /catalogSubcategories/{subcategoryId} {
+      allow get: if isValidId(subcategoryId);
+      allow list: if true;
 
       allow create: if isSignedIn() &&
         isValidId(subcategoryId) &&
@@ -381,10 +422,10 @@ service cloud.firestore {
         canManageCategorySubcategories(existing().categoryId);
     }
 
-    // Shared Animated Discount Banners (RBAC-enforced writes)
+    // Shared Animated Discount Banners (public non-PII read, RBAC-enforced writes)
     match /discountBanners/{bannerId} {
-      allow get: if isSignedIn() && isValidId(bannerId);
-      allow list: if isSignedIn();
+      allow get: if isValidId(bannerId);
+      allow list: if true;
 
       allow create: if isSignedIn() &&
         isValidId(bannerId) &&
@@ -418,10 +459,10 @@ service cloud.firestore {
         canManageCategoryDiscounts(existing().categoryId);
     }
 
-    // Shared Transport Services (Service-based category, RBAC-enforced writes)
+    // Shared Transport Services (public non-PII read, RBAC-enforced writes)
     match /transportServices/{serviceId} {
-      allow get: if isSignedIn() && isValidId(serviceId);
-      allow list: if isSignedIn();
+      allow get: if isValidId(serviceId);
+      allow list: if true;
 
       allow create: if isSignedIn() &&
         isValidId(serviceId) &&

@@ -1,0 +1,36 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Public deny by default
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isApprovedSuperAdmin() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email == 'ahmdmhmdqranyu@gmail.com';
+    }
+
+    function isValidProductImage() {
+      return request.resource != null &&
+        request.resource.size < 5 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/.*');
+    }
+
+    // Product images: readable by all shoppers on all devices;
+    // writable/deletable strictly by the authenticated General Admin.
+    // Note: If cross-service Firestore rules are enabled in your Firebase project,
+    // you can also extend writes to active /admins/{uid} documents.
+    match /products/{productId}/{fileName} {
+      allow read: if true;
+      allow create, update: if isApprovedSuperAdmin() && isValidProductImage();
+      allow delete: if isApprovedSuperAdmin();
+    }
+  }
+}

@@ -212,7 +212,7 @@ fun AdminManagersTab(
                                     context = context,
                                     credentialManager = credentialManager,
                                     scope = scope,
-                                    onAuthSuccess = { _, email, _ ->
+                                    onAuthSuccess = { _, email, _, _ ->
                                         firebaseUserEmail = email ?: "متصل"
                                         onCloudAuthChanged(true)
                                     },

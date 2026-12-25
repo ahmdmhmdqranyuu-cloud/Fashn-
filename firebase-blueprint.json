@@ -44,11 +44,25 @@
         "reviewCount": { "type": "integer" },
         "requiresPrescription": { "type": "boolean" },
         "visible": { "type": "boolean" },
+        "imageUrl": { "type": "string" },
+        "whatsappNumber": { "type": "string" },
         "updatedBy": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["categoryId", "title", "merchant", "price", "stockQty", "artType", "variants", "colors", "featuredOffer", "bestSeller", "rating", "reviewCount", "requiresPrescription", "visible", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "StoreWhatsAppSettings": {
+      "title": "StoreWhatsAppSettings",
+      "description": "Global store WhatsApp order receiver number managed exclusively by Super Admin",
+      "type": "object",
+      "properties": {
+        "defaultNumber": { "type": "string" },
+        "updatedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["defaultNumber", "updatedBy", "createdAt", "updatedAt"]
     },
     "CatalogSubcategory": {
       "title": "CatalogSubcategory",
@@ -182,6 +196,7 @@
   "firestore": {
     "/admins/{adminUid}": { "schema": { "$ref": "#/entities/AdminAccount" } },
     "/catalogProducts/{productId}": { "schema": { "$ref": "#/entities/CatalogProduct" } },
+    "/storeSettings/{settingId}": { "schema": { "$ref": "#/entities/StoreWhatsAppSettings" } },
     "/catalogSubcategories/{subcategoryId}": { "schema": { "$ref": "#/entities/CatalogSubcategory" } },
     "/discountBanners/{bannerId}": { "schema": { "$ref": "#/entities/DiscountBanner" } },
     "/transportServices/{serviceId}": { "schema": { "$ref": "#/entities/TransportService" } },

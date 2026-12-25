@@ -68,11 +68,42 @@ async function seedAdmins() {
   });
 }
 
-test("Unauthenticated user cannot read or write catalog or admins", async () => {
+test("Unauthenticated user cannot read admins/users or write catalog/settings", async () => {
   const unauth = testEnv.unauthenticatedContext().firestore();
-  await assertFails(unauth.collection("catalogProducts").get());
+  const past = new Date(Date.now() - 2000);
+  await assertSucceeds(unauth.collection("catalogProducts").get());
+  await assertSucceeds(unauth.collection("storeSettings").doc("whatsapp").get());
   await assertFails(unauth.collection("admins").doc(SUPER_ADMIN_UID).get());
-  await assertFails(unauth.collection("transportServices").get());
+  await assertFails(unauth.collection("admins").get());
+  await assertFails(
+    unauth.collection("storeSettings").doc("whatsapp").set({
+      defaultNumber: "201554867720",
+      updatedBy: "anon",
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+  await assertFails(
+    unauth.collection("catalogProducts").doc("p_unauth").set({
+      categoryId: "CLOTHES",
+      title: "Bad",
+      merchant: "Bad",
+      price: 100,
+      stockQty: 5,
+      artType: "CLOTHES_TSHIRT",
+      variants: ["M"],
+      colors: [],
+      featuredOffer: false,
+      bestSeller: false,
+      rating: 4.5,
+      reviewCount: 1,
+      requiresPrescription: false,
+      visible: true,
+      updatedBy: "anon",
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
 });
 
 test("Customer cannot self-escalate to admin or mutate shared catalog", async () => {
@@ -291,3 +322,99 @@ test("Super admin can manage transport services, discount banners, admins, and a
     })
   );
 });
+
+test("Approved verified super admin email has full access and rejects unverified or other emails", async () => {
+  const past = new Date(Date.now() - 2000);
+  const approvedDb = testEnv.authenticatedContext("owner_google_uid", {
+    email: "ahmdmhmdqranyu@gmail.com",
+    email_verified: true,
+  }).firestore();
+
+  const unverifiedDb = testEnv.authenticatedContext("unverified_uid", {
+    email: "ahmdmhmdqranyu@gmail.com",
+    email_verified: false,
+  }).firestore();
+
+  const otherDb = testEnv.authenticatedContext("other_uid", {
+    email: "someoneelse@gmail.com",
+    email_verified: true,
+  }).firestore();
+
+  // Approved verified email can write WhatsApp settings & product with imageUrl + whatsappNumber
+  await assertSucceeds(
+    approvedDb.collection("storeSettings").doc("whatsapp").set({
+      defaultNumber: "201554867720",
+      updatedBy: "owner_google_uid",
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+
+  await assertSucceeds(
+    approvedDb.collection("catalogProducts").doc("prod_cloud_img").set({
+      categoryId: "CLOTHES",
+      title: "قميص كلاسيك",
+      merchant: "متجر الفشن",
+      price: 350,
+      stockQty: 12,
+      artType: "CLOTHES_TSHIRT",
+      variants: ["L"],
+      colors: ["أبيض"],
+      featuredOffer: false,
+      bestSeller: true,
+      rating: 4.9,
+      reviewCount: 4,
+      requiresPrescription: false,
+      visible: true,
+      imageUrl: "https://firebasestorage.googleapis.com/v0/b/bucket/o/products%2Fprod_cloud_img%2Fimg.jpg?alt=media",
+      whatsappNumber: "201012345678",
+      updatedBy: "owner_google_uid",
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+
+  // Reject non-https imageUrl
+  await assertFails(
+    approvedDb.collection("catalogProducts").doc("prod_bad_img").set({
+      categoryId: "CLOTHES",
+      title: "Bad Image",
+      merchant: "متجر الفشن",
+      price: 100,
+      stockQty: 1,
+      artType: "CLOTHES_TSHIRT",
+      variants: ["L"],
+      colors: [],
+      featuredOffer: false,
+      bestSeller: false,
+      rating: 4.5,
+      reviewCount: 1,
+      requiresPrescription: false,
+      visible: true,
+      imageUrl: "/data/user/0/local.jpg",
+      updatedBy: "owner_google_uid",
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+
+  // Unverified email and different email are strictly denied
+  await assertFails(
+    unverifiedDb.collection("storeSettings").doc("whatsapp").set({
+      defaultNumber: "201099999999",
+      updatedBy: "unverified_uid",
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+  await assertFails(
+    otherDb.collection("storeSettings").doc("whatsapp").set({
+      defaultNumber: "201088888888",
+      updatedBy: "other_uid",
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+  await assertFails(otherDb.collection("admins").get());
+});
+

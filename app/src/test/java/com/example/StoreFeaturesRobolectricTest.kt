@@ -2,12 +2,15 @@ package com.example
 
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -560,5 +563,70 @@ class StoreFeaturesRobolectricTest {
         textNode.performClick()
         composeTestRule.waitForIdle()
         assertEquals("Double tap on daily offer alert text must open admin once", 1, adminTriggerCount)
+    }
+
+    @Test
+    fun `double tap on privacy policy header shield opens admin trigger`() {
+        var adminTriggerCount = 0
+        composeTestRule.setContent {
+            AlfashnStoreTheme(darkTheme = false) {
+                com.example.ui.screens.LegalDocumentScreen(
+                    isPrivacyPolicy = true,
+                    onBack = {},
+                    onAdminShieldDoubleTap = { adminTriggerCount++ }
+                )
+            }
+        }
+
+        val shield = composeTestRule.onNodeWithTag("legal_privacy_shield_admin_trigger")
+        shield.performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("Single tap on legal privacy shield must not open admin", 0, adminTriggerCount)
+
+        shield.performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("Double tap on legal privacy shield must open admin once", 1, adminTriggerCount)
+    }
+
+    @Test
+    fun `double tap on account privacy settings shield opens admin trigger`() {
+        var adminTriggerCount = 0
+        var privacyOpenedCount = 0
+        composeTestRule.setContent {
+            AlfashnStoreTheme(darkTheme = false) {
+                com.example.ui.screens.AccountScreen(
+                    userDisplayName = "عميل اختبار",
+                    userAge = 25,
+                    userAddress = "الفشن",
+                    userPhone = "01000000000",
+                    uiState = com.example.ui.StoreUiState(),
+                    onToggleDarkTheme = {},
+                    onUpdateProfile = { _, _, _, _ -> },
+                    onOpenNotifications = {},
+                    onOpenFavorites = {},
+                    onOpenOrderTracking = {},
+                    onOpenLoyalty = {},
+                    onAdvanceOrderStatus = {},
+                    onSendOrderWhatsApp = {},
+                    onOpenPrivacyPolicy = { privacyOpenedCount++ },
+                    onAdminShieldDoubleTap = { adminTriggerCount++ },
+                    onSignOut = {}
+                )
+            }
+        }
+
+        composeTestRule.onNode(hasScrollToIndexAction())
+            .performScrollToNode(hasTestTag("settings_privacy_policy_button"))
+        composeTestRule.waitForIdle()
+
+        val shield = composeTestRule.onNodeWithTag("privacy_shield_admin_trigger", useUnmergedTree = true)
+        shield.performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("Single tap on account privacy shield must not open admin", 0, adminTriggerCount)
+
+        shield.performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("Double tap on account privacy shield must open admin once", 1, adminTriggerCount)
+        assertEquals("Double-tapping shield should not trigger row click", 0, privacyOpenedCount)
     }
 }

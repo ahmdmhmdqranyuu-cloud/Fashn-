@@ -89,7 +89,8 @@ fun ProductDetailScreen(
     onSubmitReview: (rating: Int, comment: String, onDone: () -> Unit) -> Unit,
     onDeleteReview: (reviewId: String) -> Unit,
     modifier: Modifier = Modifier,
-    subcategoryTitle: String? = null
+    subcategoryTitle: String? = null,
+    defaultWhatsAppNumber: String = com.example.util.STORE_WHATSAPP_NUMBER
 ) {
     BackHandler(onBack = onBack)
 
@@ -125,7 +126,8 @@ fun ProductDetailScreen(
                 ProductArtwork(
                     artType = product.artType,
                     contentDescription = product.title,
-                    imagePath = product.imagePath
+                    imagePath = product.imagePath,
+                    imageUrl = product.imageUrl
                 )
 
                 Row(
@@ -467,18 +469,20 @@ fun ProductDetailScreen(
                         }
                         Button(
                             onClick = {
+                                val target = com.example.util.resolveProductWhatsAppNumber(product, defaultWhatsAppNumber)
                                 val msg = "استفسار صيدلية حول منتج يتطلب وصفة طبية: ${product.title} (${product.merchant})"
-                                com.example.util.openWhatsAppOrder(ctx, msg)
+                                com.example.util.openWhatsAppOrder(ctx, msg, target)
                             },
                             shape = RoundedCornerShape(16.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = com.example.ui.theme.WhatsAppGreen),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = BrandOrange,
+                                contentColor = com.example.ui.theme.BeigeOnAccent
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(50.dp)
                                 .testTag("detail_prescription_inquiry_button")
                         ) {
-                            Icon(Icons.Rounded.Share, null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
                             Text("التحقق مع الصيدلية عبر واتساب", style = MaterialTheme.typography.labelLarge)
                         }
                     } else {
@@ -490,14 +494,15 @@ fun ProductDetailScreen(
                             Button(
                                 onClick = { onOrderNowWhatsApp(selectedVariant, selectedColor, quantity) },
                                 shape = RoundedCornerShape(16.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = com.example.ui.theme.WhatsAppGreen),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = BrandOrange,
+                                    contentColor = com.example.ui.theme.BeigeOnAccent
+                                ),
                                 modifier = Modifier
                                     .weight(1.15f)
                                     .height(50.dp)
                                     .testTag("detail_order_now_button")
                             ) {
-                                Icon(Icons.Rounded.Share, null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
                                 Text("اطلب الآن", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.5.sp), maxLines = 1)
                             }
                             OutlinedButton(
