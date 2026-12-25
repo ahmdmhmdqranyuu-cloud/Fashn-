@@ -40,7 +40,18 @@ service cloud.firestore {
         'DETERGENTS',
         'COSMETICS',
         'HERBS_SPICES',
-        'TRANSPORT'
+        'FRUITS_VEG',
+        'MEAT_POULTRY',
+        'BAKERY_SWEETS',
+        'TOYS_GIFTS',
+        'STATIONERY',
+        'BABY_SUPPLIES',
+        'PLUMBING_ELECTRICAL',
+        'AGRICULTURE',
+        'TRANSPORT',
+        'DELIVERY_SHIPPING',
+        'REAL_ESTATE',
+        'MAINTENANCE'
       ];
     }
 

@@ -25,7 +25,7 @@
       "properties": {
         "categoryId": {
           "type": "string",
-          "enum": ["PHARMACY", "FOOD", "CLOTHES", "MOBILE_ACCESSORIES", "HOME_APPLIANCES", "PERFUMES", "DETERGENTS", "COSMETICS", "HERBS_SPICES", "TRANSPORT"]
+          "enum": ["PHARMACY", "FOOD", "CLOTHES", "MOBILE_ACCESSORIES", "HOME_APPLIANCES", "PERFUMES", "DETERGENTS", "COSMETICS", "HERBS_SPICES", "FRUITS_VEG", "MEAT_POULTRY", "BAKERY_SWEETS", "TOYS_GIFTS", "STATIONERY", "BABY_SUPPLIES", "PLUMBING_ELECTRICAL", "AGRICULTURE", "TRANSPORT", "DELIVERY_SHIPPING", "REAL_ESTATE", "MAINTENANCE"]
         },
         "subcategoryId": { "type": "string" },
         "title": { "type": "string" },
@@ -126,7 +126,7 @@
         "userId": { "type": "string" },
         "categoryId": {
           "type": "string",
-          "enum": ["PHARMACY", "FOOD", "CLOTHES", "MOBILE_ACCESSORIES", "HOME_APPLIANCES", "PERFUMES", "DETERGENTS", "COSMETICS", "HERBS_SPICES", "TRANSPORT"]
+          "enum": ["PHARMACY", "FOOD", "CLOTHES", "MOBILE_ACCESSORIES", "HOME_APPLIANCES", "PERFUMES", "DETERGENTS", "COSMETICS", "HERBS_SPICES", "FRUITS_VEG", "MEAT_POULTRY", "BAKERY_SWEETS", "TOYS_GIFTS", "STATIONERY", "BABY_SUPPLIES", "PLUMBING_ELECTRICAL", "AGRICULTURE", "TRANSPORT", "DELIVERY_SHIPPING", "REAL_ESTATE", "MAINTENANCE"]
         },
         "subcategoryId": { "type": "string" },
         "title": { "type": "string" },
