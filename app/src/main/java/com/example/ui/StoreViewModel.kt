@@ -30,10 +30,11 @@ import com.example.data.model.StoreSubcategory
 import com.example.data.model.TransportService
 import com.example.data.model.computeActiveDiscountBanners
 import com.example.data.model.isApprovedSuperAdminEmail
+import com.example.BuildConfig
 import com.example.util.AdminAuthHelper
-import com.example.util.CloudImageStorageHelper
 import com.example.util.STORE_WHATSAPP_NUMBER
 import com.example.util.StoreNotificationHelper
+import com.example.util.TelegramImageStorageHelper
 import com.example.util.buildOrderWhatsAppMessage
 import com.example.util.normalizeWhatsAppNumber
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -82,7 +83,8 @@ private data class Phase1Snapshot(
     val discountBanners: List<DiscountBannerItem>,
     val transportServices: List<TransportService>,
     val categoryManagers: List<CategoryManager>,
-    val defaultWhatsAppNumber: String
+    val defaultWhatsAppNumber: String,
+    val telegramProxyUrl: String
 )
 
 data class CartEntry(
@@ -139,6 +141,7 @@ data class StoreUiState(
     val adminSession: AdminSession? = null,
     val adminAuthState: AdminAuthState = AdminAuthState.Locked,
     val defaultWhatsAppNumber: String = STORE_WHATSAPP_NUMBER,
+    val telegramProxyUrl: String = BuildConfig.TELEGRAM_PROXY_URL.trim().trimEnd('/'),
     val cloudSyncStatus: CloudSyncStatus = CloudSyncStatus.Offline,
     val merchantSummaries: List<MerchantSummary> = emptyList(),
     val customerSummaries: List<CustomerSummary> = emptyList()
@@ -303,14 +306,24 @@ class StoreViewModel(
         EngagementSnapshot(notifs, profile)
     }
 
+    private val settingsFlow = combine(
+        repository.observeDefaultWhatsAppNumber(),
+        repository.observeTelegramProxyUrl()
+    ) { defaultWa, storedProxyUrl ->
+        val effectiveProxy = storedProxyUrl.ifBlank {
+            BuildConfig.TELEGRAM_PROXY_URL.trim().trimEnd('/')
+        }
+        defaultWa to effectiveProxy
+    }
+
     private val phase1Flow = combine(
         repository.observeSubcategories(),
         repository.observeDiscountBanners(),
         repository.observeTransportServices(),
         repository.observeCategoryManagers(),
-        repository.observeDefaultWhatsAppNumber()
-    ) { subcategories, banners, transport, managers, defaultWa ->
-        Phase1Snapshot(subcategories, banners, transport, managers, defaultWa)
+        settingsFlow
+    ) { subcategories, banners, transport, managers, settings ->
+        Phase1Snapshot(subcategories, banners, transport, managers, settings.first, settings.second)
     }
 
     val uiState: StateFlow<StoreUiState> = combine(
@@ -320,16 +333,26 @@ class StoreViewModel(
         phase1Flow
     ) { local, snap, eng, p1 ->
         val reviewsByProduct = snap.reviews.groupBy { it.productId }
-        val applyLiveRating: (Product) -> Product = { product ->
-            val productReviews = reviewsByProduct[product.id]
-            if (!productReviews.isNullOrEmpty()) {
-                val avg = ((productReviews.map { it.rating }.average()) * 10.0).roundToInt() / 10.0
-                product.copy(rating = avg, reviewCount = productReviews.size)
+        val applyLiveRatingAndImage: (Product) -> Product = { product ->
+            val resolvedUrl = TelegramImageStorageHelper.resolveEffectiveImageUrl(
+                imageUrl = product.imageUrl,
+                telegramFileId = product.telegramFileId,
+                proxyBaseUrl = p1.telegramProxyUrl
+            )
+            val withImage = if (resolvedUrl != product.imageUrl && !resolvedUrl.isNullOrBlank()) {
+                product.copy(imageUrl = resolvedUrl)
             } else {
                 product
             }
+            val productReviews = reviewsByProduct[product.id]
+            if (!productReviews.isNullOrEmpty()) {
+                val avg = ((productReviews.map { it.rating }.average()) * 10.0).roundToInt() / 10.0
+                withImage.copy(rating = avg, reviewCount = productReviews.size)
+            } else {
+                withImage
+            }
         }
-        val managedWithRatings = snap.allManagedProducts.map(applyLiveRating)
+        val managedWithRatings = snap.allManagedProducts.map(applyLiveRatingAndImage)
         val visibleOnly = managedWithRatings.filter { it.isVisible }
         val prodMap = visibleOnly.associateBy { it.id }
 
@@ -397,6 +420,7 @@ class StoreViewModel(
             adminSession = local.adminSession,
             adminAuthState = local.adminAuthState,
             defaultWhatsAppNumber = p1.defaultWhatsAppNumber,
+            telegramProxyUrl = p1.telegramProxyUrl,
             cloudSyncStatus = local.cloudSyncStatus,
             merchantSummaries = merchantSummaries,
             customerSummaries = customerSummaries
@@ -607,6 +631,7 @@ class StoreViewModel(
             val bannersRes = cloudRepository.fetchAllDiscountBanners()
             val transportRes = cloudRepository.fetchAllTransportServices()
             val waRes = cloudRepository.fetchDefaultWhatsAppNumber()
+            val telegramProxyRes = cloudRepository.fetchTelegramProxyUrl()
             val adminsRes = if (session.canManageAdmins) {
                 cloudRepository.fetchAllAdminAccounts()
             } else {
@@ -633,6 +658,11 @@ class StoreViewModel(
             repository.mergeSyncedTransportServices(transportRes.getOrThrow())
             waRes.getOrThrow()?.let { remoteWa ->
                 repository.saveDefaultWhatsAppNumber(remoteWa)
+            }
+            telegramProxyRes.getOrNull()?.let { remoteProxy ->
+                if (remoteProxy.startsWith("https://")) {
+                    repository.saveTelegramProxyUrl(remoteProxy)
+                }
             }
             if (session.canManageAdmins) {
                 repository.mergeSyncedManagers(adminsRes.getOrThrow())
@@ -701,6 +731,49 @@ class StoreViewModel(
             cloudRepository.fetchDefaultWhatsAppNumber().onSuccess { remoteWa ->
                 if (!remoteWa.isNullOrBlank()) repository.saveDefaultWhatsAppNumber(remoteWa)
             }
+            cloudRepository.fetchTelegramProxyUrl().onSuccess { remoteProxy ->
+                if (!remoteProxy.isNullOrBlank()) repository.saveTelegramProxyUrl(remoteProxy)
+            }
+        }
+    }
+
+    fun saveTelegramProxyUrl(
+        rawUrl: String,
+        cloudRepository: CloudCatalogRepository?,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val session = currentSessionOrError() ?: return
+        if (!session.isSuperAdmin) {
+            val msg = "تعديل رابط وسيط صور تيليجرام متاح للمدير العام فقط"
+            _toastMessage.tryEmit(msg)
+            onResult(false, msg)
+            return
+        }
+        val normalized = TelegramImageStorageHelper.normalizeProxyBaseUrl(rawUrl)
+        if (normalized.isEmpty()) {
+            val msg = "أدخل رابط Cloudflare Worker صالحاً يبدأ بـ https://"
+            _toastMessage.tryEmit(msg)
+            onResult(false, msg)
+            return
+        }
+        viewModelScope.launch {
+            localState.value = localState.value.copy(isSubmitting = true)
+            if (cloudRepository != null && cloudRepository.currentUserUid() != null) {
+                val cloudRes = cloudRepository.upsertTelegramProxyUrl(normalized)
+                if (cloudRes.isFailure) {
+                    val err = cloudRes.exceptionOrNull()?.localizedMessage
+                        ?: "تعذر مزامنة رابط وسيط تيليجرام مع السحابة"
+                    localState.value = localState.value.copy(isSubmitting = false)
+                    _toastMessage.tryEmit(err)
+                    onResult(false, err)
+                    return@launch
+                }
+            }
+            repository.saveTelegramProxyUrl(normalized)
+            localState.value = localState.value.copy(isSubmitting = false)
+            val msg = "تم حفظ ومزامنة رابط وسيط صور تيليجرام بنجاح"
+            _toastMessage.tryEmit(msg)
+            onResult(true, msg)
         }
     }
 
@@ -1361,6 +1434,7 @@ class StoreViewModel(
         clearImageUrl: Boolean = false,
         clearWhatsappNumber: Boolean = false,
         cloudRepository: CloudCatalogRepository? = null,
+        telegramFileId: String? = null,
         onSaved: () -> Unit
     ) {
         val session = currentSessionOrError() ?: return
@@ -1370,7 +1444,9 @@ class StoreViewModel(
         }
         viewModelScope.launch {
             localState.value = localState.value.copy(isSubmitting = true)
-            val oldImageUrl = productId?.let { repository.getProductOverride(it)?.imageUrl }
+            val existingOverride = productId?.let { repository.getProductOverride(it) }
+            val oldImageUrl = existingOverride?.imageUrl
+            val oldTelegramFileId = existingOverride?.telegramFileId
             val normalizedProductWhatsapp = whatsappNumber?.trim()?.takeIf { it.isNotEmpty() }
                 ?.let { normalizeWhatsAppNumber(it, fallback = "") }
                 ?.takeIf { it.isNotEmpty() }
@@ -1396,10 +1472,11 @@ class StoreViewModel(
                 imageUrl = imageUrl,
                 whatsappNumber = normalizedProductWhatsapp ?: if (whatsappNumber != null) "" else null,
                 clearImageUrl = clearImageUrl,
-                clearWhatsappNumber = clearWhatsappNumber
+                clearWhatsappNumber = clearWhatsappNumber,
+                telegramFileId = telegramFileId
             )
 
-            // Push to Firestore so all customer devices see updated cloud image URL & WhatsApp number
+            // Push to Firestore (Spark free tier) so all customer devices see updated Telegram file_id, URL & WhatsApp number
             if (cloudRepository != null && cloudRepository.currentUserUid() != null) {
                 val latest = repository.getAllManagedProductsOnce().firstOrNull { it.id == savedId }
                 if (latest != null) {
@@ -1413,11 +1490,20 @@ class StoreViewModel(
                 }
             }
 
-            // Safely delete replaced old cloud image ONLY if no other product references it
+            // Safely check references before any Telegram image cleanup so shared images are never broken
             val newImageUrl = if (clearImageUrl) null else (imageUrl ?: oldImageUrl)
-            if (!oldImageUrl.isNullOrBlank() && oldImageUrl != newImageUrl) {
+            val newTelegramFileId = if (clearImageUrl) null else (telegramFileId ?: oldTelegramFileId)
+            val imageChanged = (!oldImageUrl.isNullOrBlank() && oldImageUrl != newImageUrl) ||
+                (!oldTelegramFileId.isNullOrBlank() && oldTelegramFileId != newTelegramFileId)
+            if (imageChanged) {
                 val otherUrls = repository.getAllReferencedCloudImageUrls(excludingProductId = savedId)
-                CloudImageStorageHelper.deleteProductImageIfUnused(oldImageUrl, otherUrls)
+                val otherFileIds = repository.getAllReferencedTelegramFileIds(excludingProductId = savedId)
+                TelegramImageStorageHelper.deleteProductImageIfUnused(
+                    fileId = oldTelegramFileId,
+                    imageUrl = oldImageUrl,
+                    allRemainingFileIds = otherFileIds,
+                    allRemainingImageUrls = otherUrls
+                )
             }
 
             localState.value = localState.value.copy(isSubmitting = false)
@@ -1446,14 +1532,22 @@ class StoreViewModel(
             return
         }
         viewModelScope.launch {
-            val oldImageUrl = repository.getProductOverride(productId)?.imageUrl ?: target?.imageUrl
+            val existingOverride = repository.getProductOverride(productId)
+            val oldImageUrl = existingOverride?.imageUrl ?: target?.imageUrl
+            val oldTelegramFileId = existingOverride?.telegramFileId ?: target?.telegramFileId
             repository.deleteProduct(productId)
             if (cloudRepository != null && cloudRepository.currentUserUid() != null) {
                 cloudRepository.deleteCatalogProduct(productId)
             }
-            if (!oldImageUrl.isNullOrBlank()) {
+            if (!oldImageUrl.isNullOrBlank() || !oldTelegramFileId.isNullOrBlank()) {
                 val otherUrls = repository.getAllReferencedCloudImageUrls(excludingProductId = productId)
-                CloudImageStorageHelper.deleteProductImageIfUnused(oldImageUrl, otherUrls)
+                val otherFileIds = repository.getAllReferencedTelegramFileIds(excludingProductId = productId)
+                TelegramImageStorageHelper.deleteProductImageIfUnused(
+                    fileId = oldTelegramFileId,
+                    imageUrl = oldImageUrl,
+                    allRemainingFileIds = otherFileIds,
+                    allRemainingImageUrls = otherUrls
+                )
             }
             _toastMessage.tryEmit("تم حذف المنتج نهائياً من المتجر")
         }
@@ -1649,6 +1743,12 @@ class StoreViewModel(
                     .forEach { mgr ->
                         if (cloudRepository.upsertAdminAccount(mgr).isSuccess) okCount++ else failCount++
                     }
+            }
+            if (session.isSuperAdmin) {
+                val proxy = repository.getTelegramProxyUrl()
+                if (proxy.startsWith("https://")) {
+                    if (cloudRepository.upsertTelegramProxyUrl(proxy).isSuccess) okCount++ else failCount++
+                }
             }
 
             if (failCount == 0) {

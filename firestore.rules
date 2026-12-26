@@ -172,6 +172,7 @@ service cloud.firestore {
         data.rating is number && data.rating >= 0 && data.rating <= 5 &&
         data.reviewCount is int && data.reviewCount >= 0 && data.reviewCount <= 1000000 &&
         (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 1000 && data.imageUrl.matches('^https://.*'))) &&
+        (!('telegramFileId' in data) || (data.telegramFileId is string && data.telegramFileId.size() <= 256 && data.telegramFileId.matches('^[a-zA-Z0-9_\\-]*$'))) &&
         (!('whatsappNumber' in data) || (data.whatsappNumber is string && data.whatsappNumber.size() <= 25 && data.whatsappNumber.matches('^[0-9]*$'))) &&
         data.updatedBy is string && data.updatedBy == request.auth.uid &&
         data.createdAt is timestamp && data.createdAt <= request.time &&
@@ -183,6 +184,16 @@ service cloud.firestore {
         data.defaultNumber.size() >= 8 &&
         data.defaultNumber.size() <= 20 &&
         data.defaultNumber.matches('^[0-9]+$') &&
+        data.updatedBy is string && data.updatedBy == request.auth.uid &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTelegramSettings(data) {
+      return data.proxyUrl is string &&
+        data.proxyUrl.size() >= 10 &&
+        data.proxyUrl.size() <= 500 &&
+        data.proxyUrl.matches('^https://.*') &&
         data.updatedBy is string && data.updatedBy == request.auth.uid &&
         data.createdAt is timestamp && data.createdAt <= request.time &&
         data.updatedAt is timestamp && data.updatedAt <= request.time;
@@ -354,7 +365,7 @@ service cloud.firestore {
           'categoryId', 'subcategoryId', 'title', 'subtitle', 'description',
           'merchant', 'price', 'oldPrice', 'stockQty', 'artType', 'variants',
           'colors', 'featuredOffer', 'bestSeller', 'rating', 'reviewCount',
-          'requiresPrescription', 'visible', 'imageUrl', 'whatsappNumber',
+          'requiresPrescription', 'visible', 'imageUrl', 'telegramFileId', 'whatsappNumber',
           'updatedBy', 'createdAt', 'updatedAt'
         ]) &&
         isValidCatalogProduct(incoming());
@@ -369,7 +380,7 @@ service cloud.firestore {
           'categoryId', 'subcategoryId', 'title', 'subtitle', 'description',
           'merchant', 'price', 'oldPrice', 'stockQty', 'artType', 'variants',
           'colors', 'featuredOffer', 'bestSeller', 'requiresPrescription',
-          'visible', 'imageUrl', 'whatsappNumber', 'updatedBy', 'updatedAt'
+          'visible', 'imageUrl', 'telegramFileId', 'whatsappNumber', 'updatedBy', 'updatedAt'
         ]);
 
       allow delete: if isSignedIn() &&
@@ -377,22 +388,31 @@ service cloud.firestore {
         canManageCategory(existing().categoryId);
     }
 
-    // Store Global Settings (public WhatsApp number read, Super Admin write only)
+    // Store Global Settings (public WhatsApp number & Telegram proxy URL read, Super Admin write only)
     match /storeSettings/{settingId} {
-      allow get: if settingId == 'whatsapp';
+      allow get: if settingId == 'whatsapp' || settingId == 'telegram';
       allow list: if isSignedIn();
 
-      allow create: if isSuperAdmin() &&
-        settingId == 'whatsapp' &&
-        incoming().keys().hasAll(['defaultNumber', 'updatedBy', 'createdAt', 'updatedAt']) &&
-        incoming().keys().hasOnly(['defaultNumber', 'updatedBy', 'createdAt', 'updatedAt']) &&
-        isValidWhatsAppSettings(incoming());
+      allow create: if isSuperAdmin() && (
+        (settingId == 'whatsapp' &&
+          incoming().keys().hasAll(['defaultNumber', 'updatedBy', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['defaultNumber', 'updatedBy', 'createdAt', 'updatedAt']) &&
+          isValidWhatsAppSettings(incoming())) ||
+        (settingId == 'telegram' &&
+          incoming().keys().hasAll(['proxyUrl', 'updatedBy', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['proxyUrl', 'updatedBy', 'createdAt', 'updatedAt']) &&
+          isValidTelegramSettings(incoming()))
+      );
 
       allow update: if isSuperAdmin() &&
-        settingId == 'whatsapp' &&
-        isValidWhatsAppSettings(incoming()) &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['defaultNumber', 'updatedBy', 'updatedAt']);
+        incoming().createdAt == existing().createdAt && (
+        (settingId == 'whatsapp' &&
+          isValidWhatsAppSettings(incoming()) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['defaultNumber', 'updatedBy', 'updatedAt'])) ||
+        (settingId == 'telegram' &&
+          isValidTelegramSettings(incoming()) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['proxyUrl', 'updatedBy', 'updatedAt']))
+      );
 
       allow delete: if false;
     }

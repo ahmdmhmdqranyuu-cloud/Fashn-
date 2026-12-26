@@ -1,0 +1,13 @@
+name = "alfashn-telegram-proxy"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+[vars]
+# Replace with your Firebase Project ID (NOT secret — found in app/google-services.json)
+FIREBASE_PROJECT_ID = "REPLACE_WITH_YOUR_FIREBASE_PROJECT_ID"
+
+# Required secrets (set ONLY via CLI — never commit them here or in the Android APK):
+#   wrangler secret put TELEGRAM_BOT_TOKEN
+#   wrangler secret put TELEGRAM_CHANNEL_ID
+#   wrangler secret put ADMIN_ALLOWED_EMAILS
+# Example ADMIN_ALLOWED_EMAILS value: ahmdmhmdqranyu@gmail.com

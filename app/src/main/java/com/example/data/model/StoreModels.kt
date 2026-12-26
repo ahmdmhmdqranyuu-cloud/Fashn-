@@ -113,6 +113,7 @@ data class Product(
     val managedInCloud: Boolean = false,
     val imagePath: String? = null,
     val imageUrl: String? = null,
+    val telegramFileId: String? = null,
     val whatsappNumber: String? = null,
     val isVisible: Boolean = true,
     val isCustom: Boolean = false,

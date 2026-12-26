@@ -454,7 +454,7 @@ fun AlfashnStoreApp(
                             ProductManagementScreen(
                                 uiState = uiState,
                                 onBack = viewModel::popOverlay,
-                                onSaveProduct = { productId, cat, title, subtitle, desc, merchant, price, oldPrice, stock, art, imagePath, variants, colors, featured, best, isVisible, subId, rx, imageUrl, whatsappNumber, clearImg, clearWa, onSaved ->
+                                onSaveProduct = { productId, cat, title, subtitle, desc, merchant, price, oldPrice, stock, art, imagePath, variants, colors, featured, best, isVisible, subId, rx, imageUrl, whatsappNumber, clearImg, clearWa, telegramFileId, onSaved ->
                                     viewModel.saveProduct(
                                         productId = productId,
                                         categoryId = cat,
@@ -479,6 +479,7 @@ fun AlfashnStoreApp(
                                         clearImageUrl = clearImg,
                                         clearWhatsappNumber = clearWa,
                                         cloudRepository = cloudCatalogRepo,
+                                        telegramFileId = telegramFileId,
                                         onSaved = onSaved
                                     )
                                 },
@@ -507,6 +508,10 @@ fun AlfashnStoreApp(
                                 onSaveDefaultWhatsApp = { rawNumber, onResult ->
                                     viewModel.saveDefaultWhatsAppNumber(rawNumber, cloudCatalogRepo, onResult)
                                 },
+                                onSaveTelegramProxyUrl = { rawUrl, onResult ->
+                                    viewModel.saveTelegramProxyUrl(rawUrl, cloudCatalogRepo, onResult)
+                                },
+                                getIdToken = { cloudCatalogRepo?.getFreshIdToken() },
                                 onCloudAuthChanged = viewModel::markCloudAdminAuthenticated,
                                 onTriggerCloudSync = {
                                     if (cloudCatalogRepo != null) {

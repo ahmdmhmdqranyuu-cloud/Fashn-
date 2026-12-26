@@ -20,6 +20,10 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    val telegramProxyUrl = (project.findProperty("TELEGRAM_PROXY_URL") as? String
+      ?: System.getenv("TELEGRAM_PROXY_URL")
+      ?: "").trim().replace("\"", "")
+    buildConfigField("String", "TELEGRAM_PROXY_URL", "\"$telegramProxyUrl\"")
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -110,7 +114,8 @@ dependencies {
   implementation(libs.firebase.ai)
   implementation(libs.firebase.firestore)
   implementation(libs.firebase.auth)
-  implementation(libs.firebase.storage)
+  // Firebase Storage removed — product images are stored via Telegram Bot through Cloudflare Worker proxy
+  // implementation(libs.firebase.storage)
   implementation(libs.androidx.credentials)
   implementation(libs.androidx.credentials.play.services)
   implementation(libs.googleid)

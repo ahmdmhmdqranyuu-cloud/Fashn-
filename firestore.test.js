@@ -366,8 +366,30 @@ test("Approved verified super admin email has full access and rejects unverified
       reviewCount: 4,
       requiresPrescription: false,
       visible: true,
-      imageUrl: "https://firebasestorage.googleapis.com/v0/b/bucket/o/products%2Fprod_cloud_img%2Fimg.jpg?alt=media",
+      imageUrl: "https://alfashn-telegram-proxy.example.workers.dev/image/AgACAgIAAxkBAAIB_test_file_id_1234",
+      telegramFileId: "AgACAgIAAxkBAAIB_test_file_id_1234",
       whatsappNumber: "201012345678",
+      updatedBy: "owner_google_uid",
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+
+  // Approved super admin can configure Telegram proxy URL; unauthenticated can read it
+  await assertSucceeds(
+    approvedDb.collection("storeSettings").doc("telegram").set({
+      proxyUrl: "https://alfashn-telegram-proxy.example.workers.dev",
+      updatedBy: "owner_google_uid",
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+  await assertSucceeds(
+    testEnv.unauthenticatedContext().firestore().collection("storeSettings").doc("telegram").get()
+  );
+  await assertFails(
+    approvedDb.collection("storeSettings").doc("telegram").set({
+      proxyUrl: "http://insecure.example.com",
       updatedBy: "owner_google_uid",
       createdAt: past,
       updatedAt: past,
@@ -415,6 +437,12 @@ test("Approved verified super admin email has full access and rejects unverified
       updatedAt: past,
     })
   );
+  await assertFails(otherDb.collection("storeSettings").doc("telegram").set({
+    proxyUrl: "https://evil.example.workers.dev",
+    updatedBy: "other_uid",
+    createdAt: past,
+    updatedAt: past,
+  }));
   await assertFails(otherDb.collection("admins").get());
 });
 

@@ -97,7 +97,8 @@ class LocalStoreRepository(private val dao: LocalStoreDao) {
         imageUrl: String? = null,
         whatsappNumber: String? = null,
         clearImageUrl: Boolean = false,
-        clearWhatsappNumber: Boolean = false
+        clearWhatsappNumber: Boolean = false,
+        telegramFileId: String? = null
     ): String {
         val cleanId = productId?.takeIf { it.isNotBlank() } ?: "custom_${UUID.randomUUID().toString().take(8)}"
         val existingOverride = dao.getProductOverride(cleanId)
@@ -106,6 +107,12 @@ class LocalStoreRepository(private val dao: LocalStoreDao) {
             clearImageUrl -> null
             !imageUrl.isNullOrBlank() -> imageUrl.trim()
             else -> existingOverride?.imageUrl
+        }
+        val resolvedTelegramFileId = when {
+            clearImageUrl -> null
+            !telegramFileId.isNullOrBlank() -> telegramFileId.trim()
+            !imageUrl.isNullOrBlank() && imageUrl.trim() != existingOverride?.imageUrl -> null
+            else -> existingOverride?.telegramFileId
         }
         val resolvedWhatsapp = when {
             clearWhatsappNumber -> null
@@ -141,7 +148,8 @@ class LocalStoreRepository(private val dao: LocalStoreDao) {
             subcategoryId = subcategoryId ?: existingOverride?.subcategoryId ?: Phase1SeedData.defaultSubcategoryByProductId[cleanId],
             requiresPrescription = requiresPrescription,
             imageUrl = resolvedImageUrl,
-            whatsappNumber = resolvedWhatsapp
+            whatsappNumber = resolvedWhatsapp,
+            telegramFileId = resolvedTelegramFileId
         )
         dao.upsertProductOverride(entity)
         return cleanId
@@ -154,6 +162,12 @@ class LocalStoreRepository(private val dao: LocalStoreDao) {
         dao.getAllProductOverridesOnce()
             .filter { !it.isDeleted && it.id != excludingProductId }
             .mapNotNull { it.imageUrl?.trim()?.takeIf { url -> url.isNotEmpty() } }
+            .toSet()
+
+    suspend fun getAllReferencedTelegramFileIds(excludingProductId: String? = null): Set<String> =
+        dao.getAllProductOverridesOnce()
+            .filter { !it.isDeleted && it.id != excludingProductId }
+            .mapNotNull { it.telegramFileId?.trim()?.takeIf { fid -> fid.isNotEmpty() } }
             .toSet()
 
     // Store-wide WhatsApp order receiver number
@@ -180,12 +194,34 @@ class LocalStoreRepository(private val dao: LocalStoreDao) {
         return normalized
     }
 
+    // Store-wide public Cloudflare Worker URL for Telegram image proxy (NOT the bot token)
+    fun observeTelegramProxyUrl(): Flow<String> =
+        dao.observeSetting(KEY_TELEGRAM_PROXY_URL).map { entity ->
+            entity?.value?.trim().orEmpty()
+        }
+
+    suspend fun getTelegramProxyUrl(): String =
+        dao.getSetting(KEY_TELEGRAM_PROXY_URL)?.value?.trim().orEmpty()
+
+    suspend fun saveTelegramProxyUrl(cleanUrl: String): String {
+        val normalized = cleanUrl.trim().trimEnd('/')
+        dao.upsertSetting(
+            StoreSettingEntity(
+                key = KEY_TELEGRAM_PROXY_URL,
+                value = normalized,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+        return normalized
+    }
+
     // Cloud Sync Merge Helpers
     suspend fun mergeSyncedCatalogProducts(cloudProducts: List<Product>) {
         cloudProducts.forEach { product ->
             val existing = dao.getProductOverride(product.id)
             val isBundled = CatalogData.productById(product.id) != null
             val mergedImageUrl = product.imageUrl?.trim()?.takeIf { it.isNotEmpty() }
+            val mergedTelegramFileId = product.telegramFileId?.trim()?.takeIf { it.isNotEmpty() }
             val mergedWhatsapp = product.whatsappNumber?.trim()?.takeIf { it.isNotEmpty() }
             dao.upsertProductOverride(
                 ProductOverrideEntity(
@@ -199,7 +235,7 @@ class LocalStoreRepository(private val dao: LocalStoreDao) {
                     oldPrice = product.oldPrice?.takeIf { it > 0.0 },
                     stockQty = product.stockQty.coerceAtLeast(0),
                     artType = product.artType.name,
-                    imagePath = if (!mergedImageUrl.isNullOrBlank()) null else existing?.imagePath,
+                    imagePath = if (!mergedImageUrl.isNullOrBlank() || !mergedTelegramFileId.isNullOrBlank()) null else existing?.imagePath,
                     variantsCsv = product.variants.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(CSV_SEP),
                     colorsCsv = product.colors.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(CSV_SEP),
                     featuredOffer = product.isFeaturedOffer,
@@ -213,7 +249,8 @@ class LocalStoreRepository(private val dao: LocalStoreDao) {
                     subcategoryId = product.subcategoryId ?: existing?.subcategoryId ?: Phase1SeedData.defaultSubcategoryByProductId[product.id],
                     requiresPrescription = product.requiresPrescription,
                     imageUrl = mergedImageUrl,
-                    whatsappNumber = mergedWhatsapp
+                    whatsappNumber = mergedWhatsapp,
+                    telegramFileId = mergedTelegramFileId
                 )
             )
         }
@@ -825,6 +862,7 @@ class LocalStoreRepository(private val dao: LocalStoreDao) {
     companion object {
         const val LOCAL_USER_ID = "local_customer"
         const val KEY_DEFAULT_WHATSAPP = "default_whatsapp_number"
+        const val KEY_TELEGRAM_PROXY_URL = "telegram_proxy_url"
         private const val CSV_SEP = "||"
 
         fun mergeCatalogWithOverrides(
@@ -867,13 +905,14 @@ class LocalStoreRepository(private val dao: LocalStoreDao) {
                 stockQty = stockQty,
                 isFeaturedOffer = featuredOffer,
                 isBestSeller = bestSeller,
-                managedInCloud = !imageUrl.isNullOrBlank(),
+                managedInCloud = !imageUrl.isNullOrBlank() || !telegramFileId.isNullOrBlank(),
                 imagePath = imagePath,
                 isVisible = isVisible,
                 isCustom = isCustom,
                 subcategoryId = subcategoryId ?: Phase1SeedData.defaultSubcategoryByProductId[id],
                 requiresPrescription = requiresPrescription,
                 imageUrl = imageUrl,
+                telegramFileId = telegramFileId,
                 whatsappNumber = whatsappNumber
             )
         }
@@ -996,7 +1035,8 @@ class LocalStoreRepository(private val dao: LocalStoreDao) {
                 subcategoryId = subcategoryId,
                 requiresPrescription = requiresPrescription,
                 imageUrl = imageUrl,
-                whatsappNumber = whatsappNumber
+                whatsappNumber = whatsappNumber,
+                telegramFileId = telegramFileId
             )
 
         private fun LocalOrderEntity.toCloudOrder(): CloudOrder = CloudOrder(

@@ -50,7 +50,8 @@ data class ProductOverrideEntity(
     val subcategoryId: String? = null,
     val requiresPrescription: Boolean = false,
     val imageUrl: String? = null,
-    val whatsappNumber: String? = null
+    val whatsappNumber: String? = null,
+    val telegramFileId: String? = null
 )
 
 @Entity(tableName = "store_settings")
@@ -417,7 +418,7 @@ interface LocalStoreDao {
         CategoryManagerEntity::class,
         StoreSettingEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class LocalStoreDatabase : RoomDatabase() {
@@ -534,13 +535,19 @@ abstract class LocalStoreDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6 = object : androidx.room.migration.Migration(5, 6) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE product_overrides ADD COLUMN telegramFileId TEXT")
+            }
+        }
+
         fun getInstance(context: Context): LocalStoreDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     LocalStoreDatabase::class.java,
                     "alfashn_local_v2.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .build()
                     .also { INSTANCE = it }
             }

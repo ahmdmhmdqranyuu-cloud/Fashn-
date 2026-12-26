@@ -115,8 +115,8 @@ import com.example.ui.theme.BadgeRed
 import com.example.ui.theme.BrandOrange
 import com.example.ui.theme.BrandOrangeDeep
 import com.example.ui.theme.SuccessGreen
-import com.example.util.CloudImageStorageHelper
 import com.example.util.ImageStorageHelper
+import com.example.util.TelegramImageStorageHelper
 import com.example.util.formatWhatsAppDisplay
 import com.example.util.normalizeWhatsAppNumber
 import kotlinx.coroutines.launch
@@ -163,6 +163,7 @@ fun ProductManagementScreen(
         whatsappNumber: String?,
         clearImageUrl: Boolean,
         clearWhatsappNumber: Boolean,
+        telegramFileId: String?,
         onSaved: () -> Unit
     ) -> Unit,
     onToggleVisibility: (Product, Boolean) -> Unit,
@@ -179,6 +180,8 @@ fun ProductManagementScreen(
     onAdvanceOrderStatus: (CloudOrder) -> Unit = {},
     onOpenOrderWhatsApp: (CloudOrder) -> Unit = {},
     onSaveDefaultWhatsApp: (rawNumber: String, onResult: (Boolean, String) -> Unit) -> Unit = { _, cb -> cb(true, "") },
+    onSaveTelegramProxyUrl: (rawUrl: String, onResult: (Boolean, String) -> Unit) -> Unit = { _, cb -> cb(true, "") },
+    getIdToken: suspend () -> String? = { null },
     onCloudAuthChanged: (Boolean) -> Unit = {},
     onTriggerCloudSync: () -> Unit = {},
     onLogoutAdmin: () -> Unit = onBack,
@@ -645,6 +648,7 @@ fun ProductManagementScreen(
                     AdminWhatsAppSettingsTab(
                         uiState = uiState,
                         onSaveDefaultWhatsApp = onSaveDefaultWhatsApp,
+                        onSaveTelegramProxyUrl = onSaveTelegramProxyUrl,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -671,8 +675,9 @@ fun ProductManagementScreen(
             uiState = uiState,
             allowedCategories = allowedCategories.map { it.id },
             isSubmitting = uiState.isSubmitting,
+            getIdToken = getIdToken,
             onDismiss = { showEditor = false },
-            onSave = { cat, title, subtitle, desc, merchant, price, oldPrice, stock, art, imagePath, imageUrl, clearImageUrl, whatsappNumber, clearWhatsapp, variants, colors, featured, best, isVisible, subcategoryId, requiresPrescription ->
+            onSave = { cat, title, subtitle, desc, merchant, price, oldPrice, stock, art, imagePath, imageUrl, telegramFileId, clearImageUrl, whatsappNumber, clearWhatsapp, variants, colors, featured, best, isVisible, subcategoryId, requiresPrescription ->
                 onSaveProduct(
                     editingProduct?.id,
                     cat,
@@ -695,7 +700,8 @@ fun ProductManagementScreen(
                     imageUrl,
                     whatsappNumber,
                     clearImageUrl,
-                    clearWhatsapp
+                    clearWhatsapp,
+                    telegramFileId
                 ) {
                     showEditor = false
                 }
@@ -883,6 +889,7 @@ private fun ProductEditorSheet(
     uiState: StoreUiState,
     allowedCategories: List<CategoryId>,
     isSubmitting: Boolean,
+    getIdToken: suspend () -> String? = { null },
     onDismiss: () -> Unit,
     onSave: (
         categoryId: CategoryId,
@@ -896,6 +903,7 @@ private fun ProductEditorSheet(
         artType: ProductArtType,
         imagePath: String?,
         imageUrl: String?,
+        telegramFileId: String?,
         clearImageUrl: Boolean,
         whatsappNumber: String?,
         clearWhatsappNumber: Boolean,
@@ -932,6 +940,7 @@ private fun ProductEditorSheet(
     var stockText by remember(initial) { mutableStateOf(initial?.stockQty?.toString() ?: "15") }
     var imagePath by remember(initial) { mutableStateOf(initial?.imagePath) }
     var imageUrl by remember(initial) { mutableStateOf(initial?.imageUrl) }
+    var telegramFileId by remember(initial) { mutableStateOf(initial?.telegramFileId) }
     var clearImageUrl by remember(initial) { mutableStateOf(false) }
     var lastPickedUri by remember(initial) { mutableStateOf<Uri?>(null) }
     var isUploadingImage by remember(initial) { mutableStateOf(false) }
@@ -991,19 +1000,23 @@ private fun ProductEditorSheet(
         imageUploadError = null
         formError = null
         scope.launch {
-            val res = CloudImageStorageHelper.uploadProductImage(
+            val token = getIdToken()
+            val res = TelegramImageStorageHelper.uploadProductImage(
                 context = context,
                 localUri = uri,
-                productId = draftProductKey
+                productId = draftProductKey,
+                proxyBaseUrl = uiState.telegramProxyUrl,
+                idToken = token
             )
             isUploadingImage = false
-            res.onSuccess { remoteUrl ->
-                imageUrl = remoteUrl
+            res.onSuccess { uploaded ->
+                imageUrl = uploaded.imageUrl
+                telegramFileId = uploaded.fileId
                 imagePath = null
                 clearImageUrl = false
                 imageUploadError = null
             }.onFailure { err ->
-                imageUploadError = err.localizedMessage ?: "فشل رفع الصورة إلى التخزين السحابي"
+                imageUploadError = err.localizedMessage ?: "فشل رفع الصورة إلى تيليجرام"
             }
         }
     }
@@ -1088,7 +1101,7 @@ private fun ProductEditorSheet(
                         Text(
                             when {
                                 isUploadingImage -> "جارٍ رفع الصورة..."
-                                imageUrl.isNullOrBlank() && imagePath.isNullOrBlank() -> "رفع صورة إلى السحابة"
+                                imageUrl.isNullOrBlank() && imagePath.isNullOrBlank() -> "رفع صورة إلى تيليجرام"
                                 else -> "تغيير صورة المنتج"
                             }
                         )
@@ -1096,7 +1109,7 @@ private fun ProductEditorSheet(
                     when {
                         isUploadingImage -> {
                             Text(
-                                "جارٍ رفع الصورة وضغطها للتخزين السحابي...",
+                                "جارٍ ضغط الصورة ورفعها إلى تيليجرام عبر الوسيط الآمن...",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = BrandOrangeDeep
                             )
@@ -1132,17 +1145,22 @@ private fun ProductEditorSheet(
                             ) {
                                 Icon(Icons.Rounded.CloudDone, null, tint = SuccessGreen, modifier = Modifier.size(14.dp))
                                 Text(
-                                    "الصورة مرفوعة ومتزامنة سحابياً لجميع الأجهزة",
+                                    if (!telegramFileId.isNullOrBlank()) {
+                                        "الصورة محفوظة على تيليجرام ومتزامنة لجميع الأجهزة"
+                                    } else {
+                                        "الصورة مرفوعة ومتزامنة لجميع الأجهزة"
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = SuccessGreen
                                 )
                             }
                         }
                     }
-                    if ((!imageUrl.isNullOrBlank() || imagePath != null) && !clearImageUrl && !isUploadingImage) {
+                    if ((!imageUrl.isNullOrBlank() || !telegramFileId.isNullOrBlank() || imagePath != null) && !clearImageUrl && !isUploadingImage) {
                         TextButton(onClick = {
                             imagePath = null
                             imageUrl = null
+                            telegramFileId = null
                             clearImageUrl = true
                             lastPickedUri = null
                             imageUploadError = null
@@ -1402,7 +1420,7 @@ private fun ProductEditorSheet(
                 onClick = {
                     val price = priceText.toDoubleOrNull()
                     if (isUploadingImage) {
-                        formError = "يرجى الانتظار حتى ينتهي رفع صورة المنتج إلى السحابة"
+                        formError = "يرجى الانتظار حتى ينتهي رفع صورة المنتج إلى تيليجرام"
                         return@Button
                     }
                     if (imageUploadError != null) {
@@ -1441,6 +1459,7 @@ private fun ProductEditorSheet(
                         defaultArtForCategory,
                         if (!imageUrl.isNullOrBlank() || clearImageUrl) null else imagePath,
                         if (clearImageUrl) null else imageUrl,
+                        if (clearImageUrl) null else telegramFileId,
                         clearImageUrl,
                         normalizedWa,
                         trimmedWa.isEmpty() && !initial?.whatsappNumber.isNullOrBlank(),

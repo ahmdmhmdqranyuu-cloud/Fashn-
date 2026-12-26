@@ -87,6 +87,7 @@ data class CloudCatalogProduct(
     val requiresPrescription: Boolean = false,
     val visible: Boolean = true,
     val imageUrl: String? = null,
+    val telegramFileId: String? = null,
     val whatsappNumber: String? = null,
     val updatedBy: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
@@ -114,6 +115,7 @@ data class CloudCatalogProduct(
         subcategoryId = subcategoryId,
         requiresPrescription = requiresPrescription,
         imageUrl = imageUrl?.takeIf { it.isNotBlank() },
+        telegramFileId = telegramFileId?.takeIf { it.isNotBlank() },
         whatsappNumber = whatsappNumber?.takeIf { it.isNotBlank() }
     )
 }
@@ -271,6 +273,15 @@ class CloudCatalogRepository(
     fun currentUserEmail(): String? = auth.currentUser?.email
     fun isCurrentUserEmailVerified(): Boolean = auth.currentUser?.isEmailVerified == true
 
+    suspend fun getFreshIdToken(forceRefresh: Boolean = false): String? = try {
+        auth.currentUser?.getIdToken(forceRefresh)?.await()?.token
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "Failed to retrieve Firebase ID token", e)
+        null
+    }
+
     fun observeCatalogProducts(): Flow<List<Product>> = observeCollection(
         path = "catalogProducts",
         mapper = { snap ->
@@ -406,6 +417,62 @@ class CloudCatalogRepository(
         }
     }
 
+    suspend fun fetchTelegramProxyUrl(): Result<String?> {
+        val path = "storeSettings/telegram"
+        return try {
+            val snap = db.collection("storeSettings").document("telegram").get().await()
+            val url = snap.getString("proxyUrl")?.trim()?.trimEnd('/')?.takeIf { it.startsWith("https://") }
+            Result.success(url)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.GET, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeTelegramProxyUrl(): Flow<String?> = flow {
+        emitAll(
+            db.collection("storeSettings").document("telegram")
+                .snapshots()
+                .map { snap -> snap.getString("proxyUrl")?.trim()?.trimEnd('/')?.takeIf { it.startsWith("https://") } }
+                .catch { error ->
+                    if (error is CancellationException) throw error
+                    emit(null)
+                }
+        )
+    }
+
+    suspend fun upsertTelegramProxyUrl(cleanHttpsUrl: String): Result<Unit> {
+        val path = "storeSettings/telegram"
+        return try {
+            val uid = requireUserId()
+            val normalized = cleanHttpsUrl.trim().trimEnd('/')
+            require(normalized.startsWith("https://") && normalized.length <= 500) {
+                "رابط وسيط تيليجرام يجب أن يبدأ بـ https://"
+            }
+            val ref = db.collection("storeSettings").document("telegram")
+            val existing = ref.get().await()
+            val payload = mutableMapOf<String, Any>(
+                "proxyUrl" to normalized,
+                "updatedBy" to uid,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (existing.exists()) {
+                ref.update(payload).await()
+            } else {
+                payload["createdAt"] = FieldValue.serverTimestamp()
+                ref.set(payload).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun upsertCatalogProduct(product: Product): Result<Unit> {
         val docId = safeDocId(product.id)
         val path = "catalogProducts/$docId"
@@ -436,6 +503,15 @@ class CloudCatalogRepository(
             val cleanImageUrl = product.imageUrl?.trim()?.takeIf { it.startsWith("https://") }?.take(1000)
             if (cleanImageUrl != null) {
                 base["imageUrl"] = cleanImageUrl
+            } else if (existing.exists()) {
+                base["imageUrl"] = FieldValue.delete()
+            }
+            val cleanTelegramFileId = product.telegramFileId?.trim()
+                ?.takeIf { it.matches(Regex("^[A-Za-z0-9_-]{1,256}$")) }
+            if (cleanTelegramFileId != null) {
+                base["telegramFileId"] = cleanTelegramFileId
+            } else if (existing.exists()) {
+                base["telegramFileId"] = FieldValue.delete()
             }
             val cleanWhatsapp = product.whatsappNumber?.filter { it in '0'..'9' }?.take(25).orEmpty()
             if (cleanWhatsapp.isNotEmpty()) {
