@@ -100,26 +100,72 @@ jobs:
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
           set -e
-          if [ ! -f app/google-services.json ] && [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
-            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '[:space:]' | base64 -d > app/google-services.json
-          fi
-          if [ ! -s app/google-services.json ]; then
-            echo "::error::app/google-services.json is missing! Commit app/google-services.json or add GOOGLE_SERVICES_JSON_BASE64 to GitHub Secrets before building APK/AAB."
-            exit 1
-          fi
           python3 - <<'PY'
-          import json, sys
-          with open("app/google-services.json", "r", encoding="utf-8") as f:
-              data = json.load(f)
+          import base64, json, os, sys
+
+          path = "app/google-services.json"
+          secret = os.environ.get("GOOGLE_SERVICES_JSON_BASE64", "")
+          source = None
+
+          def load_valid_google_services(raw_bytes):
+              data = json.loads(raw_bytes.decode("utf-8"))
+              if not isinstance(data, dict) or "client" not in data:
+                  raise ValueError("JSON is missing 'client' array")
+              return data
+
+          data = None
+          if os.path.isfile(path) and os.path.getsize(path) > 0:
+              try:
+                  with open(path, "rb") as f:
+                      data = load_valid_google_services(f.read())
+                  source = "repository file"
+              except Exception as exc:
+                  print(f"::warning::Existing {path} could not be parsed ({exc}); trying GOOGLE_SERVICES_JSON_BASE64 secret.")
+
+          if data is None and secret.strip():
+              cleaned = secret.strip()
+              if cleaned.startswith("{"):
+                  raw_bytes = cleaned.encode("utf-8")
+              else:
+                  b64 = "".join(cleaned.split())
+                  # Fix missing Base64 padding if copied without trailing '='
+                  b64 += "=" * (-len(b64) % 4)
+                  try:
+                      raw_bytes = base64.b64decode(b64, validate=True)
+                  except Exception as exc:
+                      print(f"::error::GOOGLE_SERVICES_JSON_BASE64 is not valid Base64 ({exc}). Re-copy the exact secret value from google-services.json.", file=sys.stderr)
+                      sys.exit(1)
+              try:
+                  data = load_valid_google_services(raw_bytes)
+              except Exception as exc:
+                  print(f"::error::Decoded GOOGLE_SERVICES_JSON_BASE64 is not valid google-services.json ({exc}).", file=sys.stderr)
+                  sys.exit(1)
+              os.makedirs(os.path.dirname(path), exist_ok=True)
+              with open(path, "wb") as f:
+                  f.write(raw_bytes)
+              source = "GOOGLE_SERVICES_JSON_BASE64 secret"
+
+          if data is None:
+              print("::error::app/google-services.json is missing/empty and GOOGLE_SERVICES_JSON_BASE64 secret is not set!", file=sys.stderr)
+              sys.exit(1)
+
           pkgs = [
               c.get("client_info", {}).get("android_client_info", {}).get("package_name")
               for c in data.get("client", [])
           ]
           target = "com.aistudio.alfashnstore.qkmzrx"
           if target not in pkgs:
-              print(f"::error::app/google-services.json does not contain package {target}. Found: {pkgs}", file=sys.stderr)
+              print(f"::error::app/google-services.json ({source}) does not contain package {target}. Found: {pkgs}", file=sys.stderr)
               sys.exit(1)
-          print(f"Verified app/google-services.json for project_id={data.get('project_info', {}).get('project_id')} package={target}")
+          project_id = data.get("project_info", {}).get("project_id")
+          sha1s = [
+              oc.get("android_info", {}).get("certificate_hash")
+              for c in data.get("client", [])
+              if c.get("client_info", {}).get("android_client_info", {}).get("package_name") == target
+              for oc in c.get("oauth_client", [])
+              if oc.get("client_type") == 1
+          ]
+          print(f"Verified app/google-services.json (source={source}, project_id={project_id}, package={target}, sha1_count={len(sha1s)}, sha1s={sha1s})")
           PY
 
       - name: Ensure debug.keystore exists for CI debug signing
