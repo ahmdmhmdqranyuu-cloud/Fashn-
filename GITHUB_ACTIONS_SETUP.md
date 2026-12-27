@@ -1,37 +1,40 @@
-# إعداد البناء التلقائي عبر GitHub Actions (APK و AAB)
+# إعداد البناء التلقائي عبر GitHub Actions (Release APK + AAB)
 
-تم تجهيز ملف العمل في:
+ملف سير العمل المحدّث موجود في:
 `.github/workflows/android-build.yml`
 
-يستخدم سير العمل **JDK 21** (متطابق مع بيئة البناء المعتمدة) و **`android-actions/setup-android@v4`** مع تثبيت ذكي للحزم الحديثة (`platform-tools`، `platforms;android-35`، `platforms;android-37.0` مع بديل تلقائي `platforms;android-37` وربط رمزي، و`build-tools;37.0.0`) بدون الحزمة القديمة المحذوفة `tools`، ومثبّتة اختبارات Robolectric 4.16.1 على **API 35**.
+يستخدم سير العمل **JDK 21** و **Gradle 9.3.1** و **AGP 9.1.1** مع تفعيل **R8 Minification & Resource Shrinking** في نسخ Release وحماية موارد Firebase وGoogle Sign-In وApp Check عبر `app/proguard-rules.pro` و`app/src/main/res/raw/keep.xml`.
 
-## 1) مفاتيح التوقيع المطلوبة في GitHub Secrets
-لا تضع أي كلمات مرور أو ملفات `.jks` داخل المستودع. أضف الأسرار التالية من:
+## 1) حل خطأ "ملف إعدادات Firebase (google-services.json) غير مدمج"
+أصبح سير العمل **يرفض البناء فوراً** إذا لم يجد `app/google-services.json` أو إذا لم يطابق الحزمة `com.aistudio.alfashnstore.qkmzrx`، كما يتحقق بعد البناء من وجود `google_app_id` و`default_web_client_id` ورابط Cloudflare Worker داخل ملفات APK وAAB الناتجة.
+
+إذا لم يكن `app/google-services.json` مرفوعاً في مستودع GitHub، أضف السر:
+- **`GOOGLE_SERVICES_JSON_BASE64`**: محتوى ملف `app/google-services.json` محوّلاً إلى Base64.
+
+## 2) مفاتيح توقيع Release في GitHub Secrets
+لا تضع أي كلمات مرور أو ملفات `.jks` داخل المستودع أو الكود. أضف الأسرار التالية من:
 **GitHub Repository → Settings → Secrets and variables → Actions → New repository secret**
 
-1. **`KEYSTORE_BASE64`**: ملف مفتاح التوقيع (`my-upload-key.jks`) محوّلاً إلى Base64.
-   - يجب إنشاء المفتاح باسم مستعار (Alias) هو `upload` ليطابق إعداد `app/build.gradle.kts`:
-     ```bash
-     keytool -genkeypair -v -keystore my-upload-key.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000
-     base64 -w 0 my-upload-key.jks
-     ```
-   - يدعم سير العمل إزالة المسافات والأسطر الجديدة تلقائياً عند فك Base64، ويتحقق من صحة المفتاح وكلمة المرور والاسم المستعار `upload` قبل بدء بناء Release.
-2. **`STORE_PASSWORD`**: كلمة مرور ملف الـ Keystore.
-3. **`KEY_PASSWORD`**: كلمة مرور المفتاح (`upload`).
-4. **`GOOGLE_SERVICES_JSON_BASE64`** (اختياري إذا لم يكن `app/google-services.json` مرفوعاً): محتوى ملف `google-services.json` بصيغة Base64.
-
-## 2) التشغيل وإنتاج الملفات
-- **يدوياً:** افتح تبويب **Actions** ← اختر **Android Build & Release (APK + AAB)** ← اضغط **Run workflow**.
-- **عند كل إصدار جديد (Release):** أنشئ Tag يبدأ بحرف `v` ثم ادفعه:
-  ```bash
-  git tag v1.1.0
-  git push origin v1.1.0
-  ```
+1. أنشئ مفتاح التوقيع (Keystore) على جهازك بالاسم المستعار `upload`:
+   ```bash
+   keytool -genkeypair -v -keystore my-upload-key.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000
+   ```
+2. حوّل الملف إلى Base64 بدون أسطر جديدة:
+   - على Linux / Mac: `base64 -w 0 my-upload-key.jks`
+   - على Windows PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("my-upload-key.jks")) | Set-Clipboard`
+3. أضف الأسرار الثلاثة في GitHub Secrets:
+   - **`KEYSTORE_BASE64`**
+   - **`STORE_PASSWORD`**
+   - **`KEY_PASSWORD`**
+4. **مهم جداً لـ Google Sign-In في Release:** استخرج بصمة SHA-1 لمفتاح `upload` وأضفها في Firebase Console ← Project Settings ← Android app (`com.aistudio.alfashnstore.qkmzrx`):
+   ```bash
+   keytool -list -v -keystore my-upload-key.jks -alias upload
+   ```
+   (وبعد رفع AAB على Google Play، أضف أيضاً بصمة SHA-1 الخاصة بـ **App signing key** من Play Console!)
 
 ## 3) تنزيل الملفات الناتجة
-- من **Actions → آخر تشغيل ناجح → Artifacts**:
-  - `alfashn-store-debug-apk` (`app-debug.apk` — يُنتَج دائماً)
-  - `alfashn-store-debug-aab` (`app-debug.aab` — يُنتَج دائماً)
-  - `alfashn-store-release-apk` (`app-release.apk` — عند إضافة أسرار التوقيع)
-  - `alfashn-store-release-aab` (`app-release.aab` — لرفعه على Google Play Console عند إضافة أسرار التوقيع)
-- ومن صفحة **Releases** عند دفع Tag مثل `v1.1.0` (كإصدار رسمي عند وجود أسرار التوقيع، أو Pre-Release لنسختي Debug APK وAAB عند عدم إضافتها).
+من **GitHub → Actions → آخر تشغيل ناجح → Artifacts**:
+- `alfashn-store-debug-apk` (`app-debug.apk`)
+- `alfashn-store-debug-aab` (`app-debug.aab`)
+- `alfashn-store-release-apk` (`app-release.apk` — موقّع وجاهز للتثبيت المباشر)
+- `alfashn-store-release-aab` (`app-release.aab` — موقّع وجاهز للرفع على Google Play)
