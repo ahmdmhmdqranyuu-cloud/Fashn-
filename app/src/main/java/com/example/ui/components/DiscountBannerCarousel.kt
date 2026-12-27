@@ -39,9 +39,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import java.io.File
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,7 +56,6 @@ import com.example.ui.theme.BeigeBorder
 import com.example.ui.theme.BeigeLip
 import com.example.ui.theme.BeigeOnAccent
 import com.example.ui.theme.BeigeSurface
-import com.example.util.ImageStorageHelper
 import kotlinx.coroutines.delay
 
 @Composable
@@ -151,22 +153,25 @@ private fun ActiveDiscountBannerCard(
     entry: ActiveDiscountBanner,
     onClick: () -> Unit
 ) {
+    val context = LocalContext.current
     val preset = BannerColorPreset.fromKey(entry.item.colorPreset)
-    val customBitmap = remember(entry.item.imagePath) {
-        entry.item.imagePath?.takeIf { it.isNotBlank() }?.let {
-            ImageStorageHelper.decodeSampledBitmap(it)
+    val customImageFile = remember(entry.item.imagePath) {
+        entry.item.imagePath?.trim()?.takeIf { it.isNotBlank() }?.let { path ->
+            File(path).takeIf { it.exists() && it.canRead() }
         }
     }
 
     val isOrangePreset = preset == BannerColorPreset.ORANGE
-    val gradientColors = if (isOrangePreset) {
-        listOf(
-            Color(0xFFFF6800),
-            Color(0xFFFF9624),
-            Color(0xFF0E9F9A)
-        )
-    } else {
-        listOf(preset.start, preset.end)
+    val gradientColors = remember(preset) {
+        if (isOrangePreset) {
+            listOf(
+                Color(0xFFFF6800),
+                Color(0xFFFF9624),
+                Color(0xFF0E9F9A)
+            )
+        } else {
+            listOf(preset.start, preset.end)
+        }
     }
 
     Box(
@@ -177,7 +182,14 @@ private fun ActiveDiscountBannerCard(
             .clickable(onClick = onClick)
             .testTag("discount_banner_${entry.item.id}")
     ) {
-        if (customBitmap != null) {
+        if (customImageFile != null) {
+            val request = remember(customImageFile, context) {
+                ImageRequest.Builder(context)
+                    .data(customImageFile)
+                    .crossfade(false)
+                    .size(coil.size.Size(360, 360))
+                    .build()
+            }
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
@@ -188,8 +200,8 @@ private fun ActiveDiscountBannerCard(
                     .padding(3.dp)
                     .clip(RoundedCornerShape(13.dp))
             ) {
-                Image(
-                    bitmap = customBitmap.asImageBitmap(),
+                AsyncImage(
+                    model = request,
                     contentDescription = entry.item.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()

@@ -37,12 +37,14 @@ import com.example.util.StoreNotificationHelper
 import com.example.util.TelegramImageStorageHelper
 import com.example.util.buildOrderWhatsAppMessage
 import com.example.util.normalizeWhatsAppNumber
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -85,6 +87,26 @@ private data class Phase1Snapshot(
     val categoryManagers: List<CategoryManager>,
     val defaultWhatsAppNumber: String,
     val telegramProxyUrl: String
+)
+
+private data class DerivedStoreData(
+    val visibleProducts: List<Product>,
+    val managedProducts: List<Product>,
+    val cartEntries: List<CartEntry>,
+    val favoriteIds: Set<String>,
+    val orders: List<CloudOrder>,
+    val reviewsByProduct: Map<String, List<CloudProductReview>>,
+    val profile: LocalUserProfileEntity?,
+    val cloudNotifications: List<CloudNotification>,
+    val subcategories: List<StoreSubcategory>,
+    val discountBanners: List<DiscountBannerItem>,
+    val activeDiscountBanners: List<ActiveDiscountBanner>,
+    val transportServices: List<TransportService>,
+    val categoryManagers: List<CategoryManager>,
+    val defaultWhatsAppNumber: String,
+    val telegramProxyUrl: String,
+    val merchantSummaries: List<MerchantSummary>,
+    val customerSummaries: List<CustomerSummary>
 )
 
 data class CartEntry(
@@ -326,12 +348,11 @@ class StoreViewModel(
         Phase1Snapshot(subcategories, banners, transport, managers, settings.first, settings.second)
     }
 
-    val uiState: StateFlow<StoreUiState> = combine(
-        localState,
+    private val derivedDataFlow = combine(
         storeDataFlow,
         engagementFlow,
         phase1Flow
-    ) { local, snap, eng, p1 ->
+    ) { snap, eng, p1 ->
         val reviewsByProduct = snap.reviews.groupBy { it.productId }
         val applyLiveRatingAndImage: (Product) -> Product = { product ->
             val resolvedUrl = TelegramImageStorageHelper.resolveEffectiveImageUrl(
@@ -360,12 +381,6 @@ class StoreViewModel(
             prodMap[item.productId]?.let { prod -> CartEntry(item, prod) }
         }
 
-        val profile = eng.profile
-        val effectiveName = local.customerNameOverride ?: profile?.name.orEmpty()
-        val effectivePhone = local.customerPhoneOverride ?: profile?.phone.orEmpty()
-        val effectiveAddress = local.deliveryAddressOverride ?: profile?.address.orEmpty()
-            .ifBlank { "الفشن - شارع الجيش، بجوار ميدان المحطة" }
-
         val activeBanners = computeActiveDiscountBanners(
             banners = p1.discountBanners,
             categories = CatalogData.categories,
@@ -374,6 +389,37 @@ class StoreViewModel(
 
         val merchantSummaries = computeMerchantSummaries(managedWithRatings)
         val customerSummaries = computeCustomerSummaries(orders = snap.orders)
+
+        DerivedStoreData(
+            visibleProducts = visibleOnly,
+            managedProducts = managedWithRatings,
+            cartEntries = cartEntries,
+            favoriteIds = snap.favorites,
+            orders = snap.orders,
+            reviewsByProduct = reviewsByProduct,
+            profile = eng.profile,
+            cloudNotifications = eng.notifications,
+            subcategories = p1.subcategories,
+            discountBanners = p1.discountBanners,
+            activeDiscountBanners = activeBanners,
+            transportServices = p1.transportServices,
+            categoryManagers = p1.categoryManagers,
+            defaultWhatsAppNumber = p1.defaultWhatsAppNumber,
+            telegramProxyUrl = p1.telegramProxyUrl,
+            merchantSummaries = merchantSummaries,
+            customerSummaries = customerSummaries
+        )
+    }.flowOn(Dispatchers.Default)
+
+    val uiState: StateFlow<StoreUiState> = combine(
+        localState,
+        derivedDataFlow
+    ) { local, data ->
+        val profile = data.profile
+        val effectiveName = local.customerNameOverride ?: profile?.name.orEmpty()
+        val effectivePhone = local.customerPhoneOverride ?: profile?.phone.orEmpty()
+        val effectiveAddress = local.deliveryAddressOverride ?: profile?.address.orEmpty()
+            .ifBlank { "الفشن - شارع الجيش، بجوار ميدان المحطة" }
 
         StoreUiState(
             selectedTab = local.selectedTab,
@@ -400,30 +446,30 @@ class StoreViewModel(
             deliveryAddress = effectiveAddress,
             deliveryNotes = local.deliveryNotes,
             paymentMethod = local.paymentMethod,
-            allProducts = visibleOnly,
-            managedProducts = managedWithRatings,
-            cartEntries = cartEntries,
-            favoriteIds = snap.favorites,
-            orders = snap.orders,
-            reviewsByProduct = reviewsByProduct,
+            allProducts = data.visibleProducts,
+            managedProducts = data.managedProducts,
+            cartEntries = data.cartEntries,
+            favoriteIds = data.favoriteIds,
+            orders = data.orders,
+            reviewsByProduct = data.reviewsByProduct,
             currentUserId = LocalStoreRepository.LOCAL_USER_ID,
             profileLoaded = true,
             profile = profile,
-            cloudNotifications = eng.notifications,
+            cloudNotifications = data.cloudNotifications,
             notifications = local.notifications,
             isSubmitting = local.isSubmitting,
-            subcategories = p1.subcategories,
-            discountBanners = p1.discountBanners,
-            activeDiscountBanners = activeBanners,
-            transportServices = p1.transportServices,
-            categoryManagers = p1.categoryManagers,
+            subcategories = data.subcategories,
+            discountBanners = data.discountBanners,
+            activeDiscountBanners = data.activeDiscountBanners,
+            transportServices = data.transportServices,
+            categoryManagers = data.categoryManagers,
             adminSession = local.adminSession,
             adminAuthState = local.adminAuthState,
-            defaultWhatsAppNumber = p1.defaultWhatsAppNumber,
-            telegramProxyUrl = p1.telegramProxyUrl,
+            defaultWhatsAppNumber = data.defaultWhatsAppNumber,
+            telegramProxyUrl = data.telegramProxyUrl,
             cloudSyncStatus = local.cloudSyncStatus,
-            merchantSummaries = merchantSummaries,
-            customerSummaries = customerSummaries
+            merchantSummaries = data.merchantSummaries,
+            customerSummaries = data.customerSummaries
         )
     }.stateIn(
         scope = viewModelScope,

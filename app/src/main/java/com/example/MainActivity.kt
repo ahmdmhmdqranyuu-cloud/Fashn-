@@ -19,7 +19,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.AlertDialog
@@ -206,6 +208,9 @@ fun AlfashnStoreApp(
     }
     val cloudCatalogRepo = cloudInitResult.first
     val cloudInitError = cloudInitResult.second
+    val homeListState = rememberLazyListState()
+    val categoriesListState = rememberLazyListState()
+    val saveableStateHolder = rememberSaveableStateHolder()
 
     val shouldInterceptBack = uiState.showAdminPasswordDialog ||
         uiState.showFilterSheet ||
@@ -281,10 +286,11 @@ fun AlfashnStoreApp(
                 AnimatedContent(
                     targetState = currentOverlay ?: uiState.selectedTab,
                     transitionSpec = {
-                        fadeIn(animationSpec = tween(110)) togetherWith fadeOut(animationSpec = tween(75))
+                        fadeIn(animationSpec = tween(75)) togetherWith fadeOut(animationSpec = tween(55))
                     },
                     label = "screen_transition"
                 ) { target ->
+                    saveableStateHolder.SaveableStateProvider(key = target.toString()) {
                     when (target) {
                         is OverlayScreen.ProductDetail -> {
                             val product = uiState.productById(target.productId)
@@ -317,7 +323,9 @@ fun AlfashnStoreApp(
                                     defaultWhatsAppNumber = uiState.defaultWhatsAppNumber
                                 )
                             } else {
-                                viewModel.popOverlay()
+                                LaunchedEffect(target.productId) {
+                                    viewModel.popOverlay()
+                                }
                             }
                         }
 
@@ -376,7 +384,9 @@ fun AlfashnStoreApp(
                                     categoryTitle = categoryTitle
                                 )
                             } else {
-                                viewModel.popOverlay()
+                                LaunchedEffect(target.productId) {
+                                    viewModel.popOverlay()
+                                }
                             }
                         }
 
@@ -581,7 +591,8 @@ fun AlfashnStoreApp(
                                 onQuickAdd = { viewModel.addToCart(it) },
                                 onAdminShieldDoubleTap = {},
                                 onOpenAiAssistant = viewModel::openAiAssistant,
-                                onLocationClick = { viewModel.selectTab(AppTab.ACCOUNT) }
+                                onLocationClick = { viewModel.selectTab(AppTab.ACCOUNT) },
+                                listState = homeListState
                             )
                         }
 
@@ -595,7 +606,8 @@ fun AlfashnStoreApp(
                                 onToggleOffersOnly = viewModel::setOffersOnlyFilter,
                                 onProductClick = viewModel::openProductDetail,
                                 onToggleFavorite = viewModel::toggleFavorite,
-                                onQuickAdd = { viewModel.addToCart(it) }
+                                onQuickAdd = { viewModel.addToCart(it) },
+                                listState = categoriesListState
                             )
                         }
 
@@ -651,6 +663,7 @@ fun AlfashnStoreApp(
                                 onSignOut = viewModel::signOutLocal
                             )
                         }
+                    }
                     }
                 }
             }

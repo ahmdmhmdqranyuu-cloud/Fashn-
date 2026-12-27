@@ -220,26 +220,27 @@ fun ProductArtwork(
     imagePath: String? = null,
     imageUrl: String? = null
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val cleanUrl = imageUrl?.trim().takeIf { !it.isNullOrBlank() && it.startsWith("https://") }
-    if (cleanUrl != null) {
-        AsyncImage(
-            model = cleanUrl,
-            contentDescription = contentDescription,
-            contentScale = ContentScale.Crop,
-            modifier = modifier.fillMaxSize()
-        )
-        return
-    }
-    val customBitmap = androidx.compose.runtime.remember(imagePath) {
-        if (!imagePath.isNullOrBlank()) {
-            com.example.util.ImageStorageHelper.decodeSampledBitmap(imagePath)
+    val localFile = androidx.compose.runtime.remember(imagePath) {
+        val trimmed = imagePath?.trim()
+        if (!trimmed.isNullOrBlank()) {
+            java.io.File(trimmed).takeIf { it.exists() && it.canRead() }
         } else {
             null
         }
     }
-    if (customBitmap != null) {
-        Image(
-            bitmap = customBitmap.asImageBitmap(),
+    val modelData: Any? = cleanUrl ?: localFile
+    if (modelData != null) {
+        val request = androidx.compose.runtime.remember(modelData, context) {
+            coil.request.ImageRequest.Builder(context)
+                .data(modelData)
+                .crossfade(false)
+                .size(coil.size.Size(480, 480))
+                .build()
+        }
+        AsyncImage(
+            model = request,
             contentDescription = contentDescription,
             contentScale = ContentScale.Crop,
             modifier = modifier.fillMaxSize()

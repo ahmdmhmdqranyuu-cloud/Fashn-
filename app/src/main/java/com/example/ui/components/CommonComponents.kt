@@ -61,7 +61,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -110,8 +110,30 @@ import kotlinx.coroutines.delay
 import java.text.NumberFormat
 import java.util.Locale
 
+private val EgpNumberFormat: ThreadLocal<NumberFormat> = ThreadLocal.withInitial {
+    NumberFormat.getIntegerInstance(Locale.US)
+}
+
+private val HeroOrangeGradient = Brush.verticalGradient(
+    colors = listOf(Color(0xFFFF6400), Color(0xFFFF8A14), Color(0xFFFFA529))
+)
+
+private val MascotEdgeVeilBrush = Brush.horizontalGradient(
+    0.0f to Color.Transparent,
+    0.62f to Color.Transparent,
+    1.0f to Color(0xBBFF7A0C)
+)
+
+private val CardTopSheenBrush = Brush.verticalGradient(
+    listOf(BeigeBorder.copy(alpha = 0.24f), Color.Transparent)
+)
+
+private val FilterButtonBrush = Brush.linearGradient(listOf(BrandOrangeBright, BrandOrange))
+private val CartFabTealBrush = Brush.linearGradient(listOf(BrandTealBright, BrandTeal))
+private val CartFabOrangeBrush = Brush.linearGradient(listOf(BrandOrangeBright, BrandOrange))
+
 fun formatEgp(amount: Double): String {
-    val nf = NumberFormat.getIntegerInstance(Locale.US)
+    val nf = EgpNumberFormat.get() ?: NumberFormat.getIntegerInstance(Locale.US)
     return "${nf.format(amount.toLong())} ج.م"
 }
 
@@ -178,58 +200,46 @@ fun BrandHeader(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xFFFF6400),
-                        Color(0xFFFF8A14),
-                        Color(0xFFFFA529)
-                    )
-                )
-            )
+            .background(HeroOrangeGradient)
     ) {
-        // Decorative orange/teal/cream wave arcs matching the mockup hero banner
-        Canvas(
+        // Decorative orange/teal/cream wave arcs cached via drawWithCache
+        Spacer(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(176.dp)
                 .align(Alignment.BottomCenter)
-        ) {
-            val w = size.width
-            val h = size.height
-
-            // Subtle floating teal accent circles like the mockup
-            drawCircle(
-                color = BrandTeal.copy(alpha = 0.85f),
-                radius = 10.dp.toPx(),
-                center = Offset(w * 0.25f, h * 0.34f)
-            )
-            drawCircle(
-                color = BrandTealBright.copy(alpha = 0.55f),
-                radius = 5.dp.toPx(),
-                center = Offset(w * 0.29f, h * 0.45f)
-            )
-
-            // Soft golden inner swoosh
-            val goldenWave = Path().apply {
-                moveTo(0f, h * 0.72f)
-                cubicTo(w * 0.22f, h * 0.56f, w * 0.52f, h * 0.94f, w, h * 0.70f)
-                lineTo(w, h)
-                lineTo(0f, h)
-                close()
-            }
-            drawPath(goldenWave, color = Color(0xFFFFC14D).copy(alpha = 0.48f))
-
-            // Smooth cream base wave rising seamlessly into the cream Home background
-            val creamWave = Path().apply {
-                moveTo(0f, h * 0.83f)
-                cubicTo(w * 0.26f, h * 0.68f, w * 0.58f, h * 0.98f, w, h * 0.79f)
-                lineTo(w, h)
-                lineTo(0f, h)
-                close()
-            }
-            drawPath(creamWave, color = bgCream)
-        }
+                .drawWithCache {
+                    val w = size.width
+                    val h = size.height
+                    val goldenWave = Path().apply {
+                        moveTo(0f, h * 0.72f)
+                        cubicTo(w * 0.22f, h * 0.56f, w * 0.52f, h * 0.94f, w, h * 0.70f)
+                        lineTo(w, h)
+                        lineTo(0f, h)
+                        close()
+                    }
+                    val creamWave = Path().apply {
+                        moveTo(0f, h * 0.83f)
+                        cubicTo(w * 0.26f, h * 0.68f, w * 0.58f, h * 0.98f, w, h * 0.79f)
+                        lineTo(w, h)
+                        lineTo(0f, h)
+                        close()
+                    }
+                    val dot1Center = Offset(w * 0.25f, h * 0.34f)
+                    val dot2Center = Offset(w * 0.29f, h * 0.45f)
+                    val dot1Radius = 10.dp.toPx()
+                    val dot2Radius = 5.dp.toPx()
+                    val dot1Color = BrandTeal.copy(alpha = 0.85f)
+                    val dot2Color = BrandTealBright.copy(alpha = 0.55f)
+                    val goldColor = Color(0xFFFFC14D).copy(alpha = 0.48f)
+                    onDrawBehind {
+                        drawCircle(color = dot1Color, radius = dot1Radius, center = dot1Center)
+                        drawCircle(color = dot2Color, radius = dot2Radius, center = dot2Center)
+                        drawPath(goldenWave, color = goldColor)
+                        drawPath(creamWave, color = bgCream)
+                    }
+                }
+        )
 
         // Right-side (Start in RTL) 3D Scooter Mascot blended softly into the orange hero
         Box(
@@ -250,13 +260,7 @@ fun BrandHeader(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(
-                        Brush.horizontalGradient(
-                            0.0f to Color.Transparent,
-                            0.62f to Color.Transparent,
-                            1.0f to Color(0xBBFF7A0C)
-                        )
-                    )
+                    .background(MascotEdgeVeilBrush)
             )
         }
 
@@ -330,18 +334,16 @@ fun BrandHeader(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         // 3D bottom bevel depth ring
-                        Surface(
-                            shape = CircleShape,
-                            color = Color(0xFFD96408),
+                        Box(
                             modifier = Modifier
                                 .offset(y = 3.dp)
                                 .size(46.dp)
-                        ) {}
+                                .background(Color(0xFFD96408), CircleShape)
+                        )
                         // Raised 3D pure-white framed bell disc
                         Surface(
                             shape = CircleShape,
                             color = BeigeSurface,
-                            shadowElevation = 10.dp,
                             border = BorderStroke(3.dp, BeigeBorder),
                             modifier = Modifier.size(46.dp)
                         ) {}
@@ -385,21 +387,18 @@ fun BrandHeader(
 
                     // 3D Delivery location pill with crisp thick white border
                     Box(contentAlignment = Alignment.Center) {
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = Color(0xFFD9B895),
+                        Box(
                             modifier = Modifier
                                 .matchParentSize()
                                 .offset(y = 3.dp)
-                        ) {}
+                                .background(Color(0xFFD9B895), RoundedCornerShape(18.dp))
+                        )
                         Surface(
                             shape = RoundedCornerShape(18.dp),
                             color = BeigeSurface,
-                            shadowElevation = 9.dp,
                             border = BorderStroke(2.5.dp, BeigeBorder),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(18.dp))
                                 .clickable(onClick = onLocationClick)
                                 .testTag("header_location_pill")
                         ) {
@@ -568,7 +567,6 @@ fun SearchAndFilterBar(
                         Surface(
                             shape = RoundedCornerShape(13.dp),
                             color = Color.Transparent,
-                            shadowElevation = 6.dp,
                             border = BorderStroke(2.dp, BeigeBorder),
                             modifier = Modifier.size(38.dp)
                         ) {
@@ -576,11 +574,7 @@ fun SearchAndFilterBar(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .background(
-                                        Brush.linearGradient(
-                                            listOf(BrandOrangeBright, BrandOrange)
-                                        )
-                                    )
+                                    .background(FilterButtonBrush)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Tune,
@@ -911,11 +905,9 @@ fun HomeCategoryTile(
         Surface(
             shape = RoundedCornerShape(18.dp),
             color = BeigeSurface,
-            shadowElevation = 1.5.dp,
             border = BorderStroke(2.5.dp, BeigeBorder),
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
                 .clickable(onClick = onClick)
                 .testTag("category_card_${category.id.key}")
         ) {
@@ -942,14 +934,7 @@ fun HomeCategoryTile(
                             .fillMaxWidth()
                             .height(16.dp)
                             .align(Alignment.TopCenter)
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(
-                                        BeigeBorder.copy(alpha = 0.28f),
-                                        Color.Transparent
-                                    )
-                                )
-                            )
+                            .background(CardTopSheenBrush)
                     )
                 }
                 Box(
@@ -1188,13 +1173,11 @@ fun ProductCard(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
                 .clickable(onClick = onProductClick)
                 .testTag("product_card_${product.id}"),
             shape = RoundedCornerShape(20.dp),
             color = BeigeSurface,
-            border = BorderStroke(2.5.dp, BeigeBorder),
-            shadowElevation = 2.dp
+            border = BorderStroke(2.5.dp, BeigeBorder)
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth()
@@ -1220,14 +1203,7 @@ fun ProductCard(
                             .fillMaxWidth()
                             .height(22.dp)
                             .align(Alignment.TopCenter)
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(
-                                        BeigeBorder.copy(alpha = 0.24f),
-                                        Color.Transparent
-                                    )
-                                )
-                            )
+                            .background(CardTopSheenBrush)
                     )
 
                     // Raised 3D orange Discount Badge Pill with white frame
@@ -1235,7 +1211,6 @@ fun ProductCard(
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             color = BrandOrange,
-                            shadowElevation = 4.dp,
                             border = BorderStroke(1.8.dp, BeigeBorder),
                             modifier = Modifier
                                 .align(Alignment.TopStart)
@@ -1266,7 +1241,6 @@ fun ProductCard(
                         Surface(
                             shape = CircleShape,
                             color = BeigeOnAccent.copy(alpha = 0.96f),
-                            shadowElevation = 4.dp,
                             border = BorderStroke(2.dp, BeigeBorder),
                             modifier = Modifier.size(29.dp)
                         ) {
@@ -1291,7 +1265,6 @@ fun ProductCard(
                         Surface(
                             shape = CircleShape,
                             color = BeigeOnAccent.copy(alpha = 0.98f),
-                            shadowElevation = 5.dp,
                             border = BorderStroke(2.dp, BeigeBorder),
                             modifier = Modifier.size(30.dp)
                         ) {
@@ -1398,7 +1371,6 @@ fun ProductCard(
                                 Surface(
                                     shape = CircleShape,
                                     color = BrandOrange,
-                                    shadowElevation = 5.dp,
                                     border = BorderStroke(2.dp, BeigeBorder),
                                     modifier = Modifier.size(32.dp)
                                 ) {
@@ -1427,6 +1399,14 @@ private data class BottomNavItem(
     val unselectedIcon: ImageVector
 )
 
+private val BottomNavItems = listOf(
+    BottomNavItem(AppTab.HOME, R.string.nav_home, Icons.Rounded.Home, Icons.Outlined.Home),
+    BottomNavItem(AppTab.CATEGORIES, R.string.nav_categories, Icons.Rounded.GridView, Icons.Outlined.GridView),
+    BottomNavItem(AppTab.CART, R.string.nav_cart, Icons.Rounded.ShoppingCart, Icons.Outlined.ShoppingCart),
+    BottomNavItem(AppTab.FAVORITES, R.string.nav_favorites, Icons.Rounded.Favorite, Icons.Outlined.FavoriteBorder),
+    BottomNavItem(AppTab.ACCOUNT, R.string.nav_account, Icons.Rounded.Person, Icons.Outlined.Person)
+)
+
 @Composable
 fun StoreBottomBar(
     selectedTab: AppTab,
@@ -1434,13 +1414,7 @@ fun StoreBottomBar(
     onTabSelected: (AppTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val items = listOf(
-        BottomNavItem(AppTab.HOME, R.string.nav_home, Icons.Rounded.Home, Icons.Outlined.Home),
-        BottomNavItem(AppTab.CATEGORIES, R.string.nav_categories, Icons.Rounded.GridView, Icons.Outlined.GridView),
-        BottomNavItem(AppTab.CART, R.string.nav_cart, Icons.Rounded.ShoppingCart, Icons.Outlined.ShoppingCart),
-        BottomNavItem(AppTab.FAVORITES, R.string.nav_favorites, Icons.Rounded.Favorite, Icons.Outlined.FavoriteBorder),
-        BottomNavItem(AppTab.ACCOUNT, R.string.nav_account, Icons.Rounded.Person, Icons.Outlined.Person)
-    )
+    val items = BottomNavItems
 
     Box(
         modifier = modifier.fillMaxWidth()
@@ -1548,11 +1522,9 @@ fun StoreBottomBar(
             Surface(
                 shape = CircleShape,
                 color = Color.Transparent,
-                shadowElevation = 6.dp,
                 border = BorderStroke(4.dp, BeigeBorder),
                 modifier = Modifier
                     .size(66.dp)
-                    .clip(CircleShape)
                     .clickable { onTabSelected(AppTab.CART) }
                     .testTag("nav_tab_cart")
             ) {
@@ -1560,12 +1532,7 @@ fun StoreBottomBar(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(
-                            Brush.linearGradient(
-                                if (isCartSelected) listOf(BrandOrangeBright, BrandOrange)
-                                else listOf(BrandTealBright, BrandTeal)
-                            )
-                        )
+                        .background(if (isCartSelected) CartFabOrangeBrush else CartFabTealBrush)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.ShoppingCart,
@@ -1579,7 +1546,6 @@ fun StoreBottomBar(
                 Surface(
                     shape = CircleShape,
                     color = BrandOrange,
-                    shadowElevation = 5.dp,
                     border = BorderStroke(2.dp, BeigeBorder),
                     modifier = Modifier
                         .align(Alignment.TopEnd)

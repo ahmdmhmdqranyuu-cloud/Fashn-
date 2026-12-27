@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -111,13 +113,31 @@ fun HomeScreen(
     onAdminShieldDoubleTap: () -> Unit,
     onOpenAiAssistant: () -> Unit,
     modifier: Modifier = Modifier,
-    onLocationClick: () -> Unit = {}
+    onLocationClick: () -> Unit = {},
+    listState: LazyListState = rememberLazyListState()
 ) {
     val featuredOffers = remember(uiState.allProducts) {
         uiState.allProducts.filter { it.isFeaturedOffer }
     }
     val bestSellerPairs = remember(uiState.allProducts) {
         uiState.allProducts.filter { it.isBestSeller }.chunked(2)
+    }
+    val searchResults = remember(
+        uiState.allProducts,
+        uiState.searchQuery,
+        uiState.selectedCategory,
+        uiState.selectedSubcategoryId,
+        uiState.selectedSizes,
+        uiState.selectedColors,
+        uiState.minPrice,
+        uiState.maxPrice,
+        uiState.offersOnlyFilter,
+        uiState.sortOption
+    ) {
+        if (uiState.searchQuery.isNotBlank()) uiState.filteredProducts else emptyList()
+    }
+    val searchResultPairs = remember(searchResults) {
+        searchResults.chunked(2)
     }
     val categoriesById = remember { CatalogData.categories.associateBy { it.id } }
     val gridRows = remember { ExactMockupGridSlots.chunked(4) }
@@ -131,6 +151,7 @@ fun HomeScreen(
     }
 
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -163,16 +184,15 @@ fun HomeScreen(
         }
 
         if (uiState.searchQuery.isNotBlank()) {
-            val results = uiState.filteredProducts
-            item(key = "search_results_header") {
+            item(key = "search_results_header", contentType = "section_header") {
                 SectionHeader(
-                    title = "نتائج البحث (${results.size})",
+                    title = "نتائج البحث (${searchResults.size})",
                     actionLabel = "مسح",
                     onActionClick = { onSearchChange("") }
                 )
             }
-            if (results.isEmpty()) {
-                item(key = "search_empty") {
+            if (searchResults.isEmpty()) {
+                item(key = "search_empty", contentType = "empty_state") {
                     EmptyStateView(
                         icon = Icons.Rounded.SearchOff,
                         title = stringResource(R.string.empty_search_title),
@@ -185,7 +205,11 @@ fun HomeScreen(
                     )
                 }
             } else {
-                items(results.chunked(2)) { pair ->
+                items(
+                    items = searchResultPairs,
+                    key = { row -> "sr_" + row.joinToString("_") { it.id } },
+                    contentType = { "product_pair" }
+                ) { pair ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -229,7 +253,8 @@ fun HomeScreen(
             // Exact 4x5 (20 real categories) grid matching the uploaded reference screen
             items(
                 items = gridRows,
-                key = { row -> "grid_" + row.joinToString("_") { it.id.key } }
+                key = { row -> "grid_" + row.joinToString("_") { it.id.key } },
+                contentType = { "category_row" }
             ) { row ->
                 Row(
                     modifier = Modifier
@@ -269,7 +294,11 @@ fun HomeScreen(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    items(featuredOffers, key = { it.id }) { product ->
+                    items(
+                        items = featuredOffers,
+                        key = { it.id },
+                        contentType = { "offer_product_card" }
+                    ) { product ->
                         ProductCard(
                             product = product,
                             isFavorite = product.id in uiState.favoriteIds,
@@ -299,10 +328,8 @@ fun HomeScreen(
                         shape = RoundedCornerShape(20.dp),
                         color = BeigeSurface,
                         border = BorderStroke(2.5.dp, BeigeBorder),
-                        shadowElevation = 2.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
                             .clickable(onClick = onOpenAiAssistant)
                             .testTag("home_ai_assistant_card")
                     ) {
@@ -324,7 +351,6 @@ fun HomeScreen(
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = Color.Transparent,
-                                shadowElevation = 5.dp,
                                 border = BorderStroke(2.dp, BeigeBorder),
                                 modifier = Modifier.size(40.dp)
                             ) {
@@ -378,7 +404,11 @@ fun HomeScreen(
                 )
             }
 
-            items(bestSellerPairs, key = { row -> "bs_" + row.joinToString("_") { it.id } }) { pair ->
+            items(
+                items = bestSellerPairs,
+                key = { row -> "bs_" + row.joinToString("_") { it.id } },
+                contentType = { "product_pair" }
+            ) { pair ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
