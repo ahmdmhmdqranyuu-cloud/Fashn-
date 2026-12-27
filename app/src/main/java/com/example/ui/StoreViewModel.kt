@@ -1116,7 +1116,7 @@ class StoreViewModel(
             "عروض اليوم الجديدة في متجر الفشن!"
         }
         val body = if (topDeal != null) {
-            "اطلب الآن بسعر ${topDeal.price.toInt()} ج.م فقط واكسب نقاط ولاء مع كل طلب."
+            "اطلب الآن بسعر ${topDeal.price.toInt()} ج.م فقط مع توصيل سريع داخل الفشن."
         } else {
             "تصفح أحدث خصومات الملابس والعطور والأجهزة في الفشن."
         }
@@ -1558,7 +1558,11 @@ class StoreViewModel(
         }
     }
 
-    fun toggleProductVisibility(product: Product, visible: Boolean) {
+    fun toggleProductVisibility(
+        product: Product,
+        visible: Boolean,
+        cloudRepository: CloudCatalogRepository? = null
+    ) {
         val session = currentSessionOrError() ?: return
         if (!session.canAccessCategory(product.categoryId)) {
             _toastMessage.tryEmit("ليست لديك صلاحية تعديل هذا القسم")
@@ -1566,7 +1570,17 @@ class StoreViewModel(
         }
         viewModelScope.launch {
             repository.toggleProductVisibility(product, visible)
-            _toastMessage.tryEmit(if (visible) "تم إظهار \"${product.title}\" للعملاء" else "تم إخفاء \"${product.title}\" عن العملاء")
+            if (cloudRepository != null && cloudRepository.currentUserUid() != null) {
+                val latest = repository.getAllManagedProductsOnce().firstOrNull { it.id == product.id }
+                    ?: product.copy(isVisible = visible)
+                val cloudRes = cloudRepository.upsertCatalogProduct(latest)
+                if (cloudRes.isFailure) {
+                    val err = cloudRes.exceptionOrNull()?.localizedMessage ?: "تعذر مزامنة الحالة مع السحابة"
+                    _toastMessage.tryEmit("تم تحديث الظهور محلياً لكن فشلت المزامنة السحابية: $err")
+                    return@launch
+                }
+            }
+            _toastMessage.tryEmit(if (visible) "تم إظهار \"${product.title}\" للعملاء ومزامنته" else "تم إخفاء \"${product.title}\" عن العملاء ومزامنته")
         }
     }
 
@@ -1581,10 +1595,15 @@ class StoreViewModel(
             val existingOverride = repository.getProductOverride(productId)
             val oldImageUrl = existingOverride?.imageUrl ?: target?.imageUrl
             val oldTelegramFileId = existingOverride?.telegramFileId ?: target?.telegramFileId
-            repository.deleteProduct(productId)
             if (cloudRepository != null && cloudRepository.currentUserUid() != null) {
-                cloudRepository.deleteCatalogProduct(productId)
+                val cloudRes = cloudRepository.deleteCatalogProduct(productId)
+                if (cloudRes.isFailure) {
+                    val err = cloudRes.exceptionOrNull()?.localizedMessage ?: "تعذر حذف المنتج من السحابة"
+                    _toastMessage.tryEmit("فشل حذف المنتج من السحابة ولم يتم حذفه: $err")
+                    return@launch
+                }
             }
+            repository.deleteProduct(productId)
             if (!oldImageUrl.isNullOrBlank() || !oldTelegramFileId.isNullOrBlank()) {
                 val otherUrls = repository.getAllReferencedCloudImageUrls(excludingProductId = productId)
                 val otherFileIds = repository.getAllReferencedTelegramFileIds(excludingProductId = productId)

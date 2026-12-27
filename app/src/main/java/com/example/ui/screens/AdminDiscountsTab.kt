@@ -5,7 +5,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -72,7 +71,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -80,6 +78,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Size
 import com.example.data.CatalogData
 import com.example.data.model.BannerColorPreset
 import com.example.data.model.DiscountBannerItem
@@ -92,6 +93,7 @@ import com.example.ui.theme.BrandOrangeDeep
 import com.example.ui.theme.SuccessGreen
 import com.example.util.ImageStorageHelper
 import kotlinx.coroutines.launch
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -263,9 +265,19 @@ private fun DiscountBannerAdminCard(
         else -> "نشطة الآن" to SuccessGreen
     }
 
-    val customBitmap = remember(banner.imagePath) {
-        banner.imagePath?.takeIf { it.isNotBlank() }?.let {
-            ImageStorageHelper.decodeSampledBitmap(it, 240, 240)
+    val context = LocalContext.current
+    val customImageModel = remember(banner.imagePath, context) {
+        banner.imagePath?.takeIf { it.isNotBlank() }?.let { path ->
+            val data: Any = if (path.startsWith("http://") || path.startsWith("https://")) {
+                path
+            } else {
+                File(path)
+            }
+            ImageRequest.Builder(context)
+                .data(data)
+                .size(Size(240, 240))
+                .crossfade(false)
+                .build()
         }
     }
 
@@ -289,9 +301,9 @@ private fun DiscountBannerAdminCard(
                         .clip(RoundedCornerShape(14.dp))
                         .background(Brush.linearGradient(listOf(preset.start, preset.end)))
                 ) {
-                    if (customBitmap != null) {
-                        Image(
-                            bitmap = customBitmap.asImageBitmap(),
+                    if (customImageModel != null) {
+                        AsyncImage(
+                            model = customImageModel,
                             contentDescription = banner.title,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
@@ -482,8 +494,19 @@ private fun DiscountBannerEditorSheet(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 val presetObj = BannerColorPreset.fromKey(colorPreset)
-                val previewBitmap = remember(imagePath) {
-                    imagePath?.let { ImageStorageHelper.decodeSampledBitmap(it, 240, 240) }
+                val previewImageModel = remember(imagePath, context) {
+                    imagePath?.takeIf { it.isNotBlank() }?.let { path ->
+                        val data: Any = if (path.startsWith("http://") || path.startsWith("https://")) {
+                            path
+                        } else {
+                            File(path)
+                        }
+                        ImageRequest.Builder(context)
+                            .data(data)
+                            .size(Size(240, 240))
+                            .crossfade(false)
+                            .build()
+                    }
                 }
                 Box(
                     modifier = Modifier
@@ -491,9 +514,9 @@ private fun DiscountBannerEditorSheet(
                         .clip(RoundedCornerShape(16.dp))
                         .background(Brush.linearGradient(listOf(presetObj.start, presetObj.end)))
                 ) {
-                    if (previewBitmap != null) {
-                        Image(
-                            bitmap = previewBitmap.asImageBitmap(),
+                    if (previewImageModel != null) {
+                        AsyncImage(
+                            model = previewImageModel,
                             contentDescription = title,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()

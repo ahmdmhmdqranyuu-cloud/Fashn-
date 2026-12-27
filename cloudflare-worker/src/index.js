@@ -261,25 +261,40 @@ async function handleGetImage(fileId, env) {
   const configErr = ensureTelegramConfigured(env);
   if (configErr) return jsonResponse({ ok: false, error: configErr }, 500);
 
-  const cleanFileId = decodeURIComponent(fileId || "").trim();
+  let cleanFileId;
+  try {
+    cleanFileId = decodeURIComponent(fileId || "").trim();
+  } catch {
+    return jsonResponse({ ok: false, error: "معرّف الصورة غير صالح." }, 400);
+  }
   if (!SAFE_FILE_ID_REGEX.test(cleanFileId)) {
     return jsonResponse({ ok: false, error: "معرّف الصورة غير صالح." }, 400);
   }
 
   const getFileUrl = `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/getFile?file_id=${encodeURIComponent(cleanFileId)}`;
-  const metaResp = await fetch(getFileUrl);
-  if (!metaResp.ok) {
-    return jsonResponse({ ok: false, error: "تعذر جلب مسار الصورة من تيليجرام." }, 404);
+  let metaResp;
+  let metaJson;
+  try {
+    metaResp = await fetch(getFileUrl);
+    if (!metaResp.ok) {
+      return jsonResponse({ ok: false, error: "تعذر جلب مسار الصورة من تيليجرام." }, 404);
+    }
+    metaJson = await metaResp.json();
+  } catch {
+    return jsonResponse({ ok: false, error: "تعذر الاتصال بخدمة تيليجرام لجلب الصورة." }, 502);
   }
-
-  const metaJson = await metaResp.json();
   const filePath = metaJson?.result?.file_path;
   if (!metaJson?.ok || typeof filePath !== "string" || !filePath || filePath.includes("..")) {
     return jsonResponse({ ok: false, error: "الصورة غير موجودة في تيليجرام." }, 404);
   }
 
   const cdnUrl = `https://api.telegram.org/file/bot${env.TELEGRAM_BOT_TOKEN}/${filePath}`;
-  const imgResp = await fetch(cdnUrl);
+  let imgResp;
+  try {
+    imgResp = await fetch(cdnUrl);
+  } catch {
+    return jsonResponse({ ok: false, error: "تعذر تنزيل بيانات الصورة من تيليجرام." }, 502);
+  }
   if (!imgResp.ok || !imgResp.body) {
     return jsonResponse({ ok: false, error: "تعذر تنزيل بيانات الصورة." }, 502);
   }

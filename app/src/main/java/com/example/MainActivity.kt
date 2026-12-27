@@ -493,7 +493,9 @@ fun AlfashnStoreApp(
                                         onSaved = onSaved
                                     )
                                 },
-                                onToggleVisibility = viewModel::toggleProductVisibility,
+                                onToggleVisibility = { product, visible ->
+                                    viewModel.toggleProductVisibility(product, visible, cloudCatalogRepo)
+                                },
                                 onDeleteProduct = { id -> viewModel.deleteProduct(id, cloudCatalogRepo) },
                                 onSaveDiscountBanner = viewModel::saveDiscountBanner,
                                 onDeleteDiscountBanner = viewModel::deleteDiscountBanner,
