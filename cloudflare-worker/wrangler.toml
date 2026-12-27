@@ -1,10 +1,10 @@
-name = "alfashn-telegram-proxy"
+name = "fashn"
 main = "src/index.js"
 compatibility_date = "2025-01-01"
 
 [vars]
-# Replace with your Firebase Project ID (NOT secret — found in app/google-services.json)
-FIREBASE_PROJECT_ID = "REPLACE_WITH_YOUR_FIREBASE_PROJECT_ID"
+# Matches project_id in app/google-services.json (NOT secret)
+FIREBASE_PROJECT_ID = "gen-lang-client-0268568497"
 
 # Required secrets (set ONLY via CLI — never commit them here or in the Android APK):
 #   wrangler secret put TELEGRAM_BOT_TOKEN

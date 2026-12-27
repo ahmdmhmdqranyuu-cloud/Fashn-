@@ -22,7 +22,8 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     val telegramProxyUrl = (project.findProperty("TELEGRAM_PROXY_URL") as? String
       ?: System.getenv("TELEGRAM_PROXY_URL")
-      ?: "").trim().replace("\"", "")
+      ?: "").trim().trimEnd('/').replace("\"", "")
+      .ifBlank { "https://fashn.ahmdmhmdqrany1.workers.dev" }
     buildConfigField("String", "TELEGRAM_PROXY_URL", "\"$telegramProxyUrl\"")
   }
 

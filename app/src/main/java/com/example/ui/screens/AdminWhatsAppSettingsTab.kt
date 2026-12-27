@@ -279,7 +279,7 @@ fun AdminWhatsAppSettingsTab(
                             proxyStatus = null
                         },
                         label = { Text("رابط وسيط تيليجرام (Cloudflare Worker)") },
-                        placeholder = { Text("https://alfashn-telegram-proxy.example.workers.dev") },
+                        placeholder = { Text("https://fashn.ahmdmhmdqrany1.workers.dev") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                         shape = RoundedCornerShape(14.dp),

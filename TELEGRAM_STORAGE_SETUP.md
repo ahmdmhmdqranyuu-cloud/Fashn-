@@ -42,13 +42,13 @@
    - في `TELEGRAM_CHANNEL_ID`: أدخل رقم القناة مثل `-1001234567890`.
    - في `ADMIN_ALLOWED_EMAILS`: أدخل بريد المدير العام المعتمد (أو أكثر مفصولاً بفاصلة `,`).
 
-5. انسخ رابط الـ Worker الذي ظهر لك بعد النشر، مثل:
+5. رابط الـ Worker المنشور والمربوط افتراضياً في التطبيق:
    ```
-   https://alfashn-telegram-proxy.<your-subdomain>.workers.dev
+   https://fashn.ahmdmhmdqrany1.workers.dev
    ```
 6. اختبر الاتصال عبر فتح الرابط:
    ```
-   https://alfashn-telegram-proxy.<your-subdomain>.workers.dev/health
+   https://fashn.ahmdmhmdqrany1.workers.dev/health
    ```
    يجب أن ترى `{"ok":true,"service":"alfashn-telegram-proxy","configured":true}`.
 
@@ -56,9 +56,11 @@
 
 ## الخطوة 3: ربط الرابط بتطبيق متجر الفشن
 
-1. افتح **لوحة الإدارة** في التطبيق ← تبويب **واتساب** ← بطاقة **إعدادات تخزين صور تيليجرام**.
-2. الصق رابط الـ Worker العام (`https://...`) واضغط **حفظ ومزامنة رابط وسيط تيليجرام**، ثم يمكنك الضغط على **فحص الاتصال**.
-3. (اختياري وقت البناء) يمكنك أيضاً تمرير الخاصية غير السرية `TELEGRAM_PROXY_URL=https://...` إلى Gradle عند بناء APK/AAB ليكون الرابط افتراضياً من أول تشغيل.
+تم ربط الرابط `https://fashn.ahmdmhmdqrany1.workers.dev` افتراضياً داخل التطبيق (`BuildConfig.TELEGRAM_PROXY_URL`) من أول تشغيل.
+يمكنك تغييره أو فحصه في أي وقت من:
+1. **لوحة الإدارة** في التطبيق ← تبويب **واتساب** ← بطاقة **إعدادات تخزين صور تيليجرام**.
+2. الصق رابط الـ Worker العام (`https://...`) واضغط **حفظ الرابط**، ثم **فحص**.
+3. (اختياري وقت البناء) يمكنك أيضاً تمرير الخاصية غير السرية `TELEGRAM_PROXY_URL=https://...` إلى Gradle عند بناء APK/AAB لتغيير الرابط الافتراضي.
 
 ---
 
