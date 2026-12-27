@@ -123,8 +123,9 @@ data class CloudCatalogProduct(
 @Keep
 @IgnoreExtraProperties
 data class CloudStoreWhatsAppSettings(
-    val defaultWhatsAppNumber: String = "",
+    val defaultNumber: String = "",
     val updatedBy: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
@@ -373,7 +374,7 @@ class CloudCatalogRepository(
         val path = "storeSettings/whatsapp"
         return try {
             val snap = db.collection("storeSettings").document("whatsapp").get().await()
-            val number = snap.getString("defaultWhatsAppNumber")?.trim()?.takeIf { it.isNotEmpty() }
+            val number = snap.getString("defaultNumber")?.trim()?.takeIf { it.isNotEmpty() }
             Result.success(number)
         } catch (e: CancellationException) {
             throw e
@@ -387,7 +388,7 @@ class CloudCatalogRepository(
         emitAll(
             db.collection("storeSettings").document("whatsapp")
                 .snapshots()
-                .map { snap -> snap.getString("defaultWhatsAppNumber")?.trim()?.takeIf { it.isNotEmpty() } }
+                .map { snap -> snap.getString("defaultNumber")?.trim()?.takeIf { it.isNotEmpty() } }
                 .catch { error ->
                     if (error is CancellationException) throw error
                     emit(null)
@@ -400,14 +401,20 @@ class CloudCatalogRepository(
         return try {
             val uid = requireUserId()
             val clean = normalizedNumber.filter { it in '0'..'9' }
-            require(clean.length in 8..15) { "رقم واتساب غير صالح" }
+            require(clean.length in 8..20) { "رقم واتساب غير صالح" }
             val ref = db.collection("storeSettings").document("whatsapp")
-            val payload = mapOf(
-                "defaultWhatsAppNumber" to clean,
+            val existing = ref.get().await()
+            val payload = mutableMapOf<String, Any>(
+                "defaultNumber" to clean,
                 "updatedBy" to uid,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            ref.set(payload).await()
+            if (existing.exists()) {
+                ref.update(payload).await()
+            } else {
+                payload["createdAt"] = FieldValue.serverTimestamp()
+                ref.set(payload).await()
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

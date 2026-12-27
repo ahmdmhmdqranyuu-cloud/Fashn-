@@ -74,8 +74,8 @@ service cloud.firestore {
 
     function isApprovedSuperAdminEmail() {
       return isSignedIn() &&
-        request.auth.token.email_verified == true &&
-        request.auth.token.email == 'ahmdmhmdqranyu@gmail.com';
+        request.auth.token.get('email_verified', false) == true &&
+        request.auth.token.get('email', '') == 'ahmdmhmdqranyu@gmail.com';
     }
 
     function isSuperAdmin() {

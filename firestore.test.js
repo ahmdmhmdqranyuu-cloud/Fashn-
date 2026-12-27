@@ -72,7 +72,11 @@ test("Unauthenticated user cannot read admins/users or write catalog/settings", 
   const unauth = testEnv.unauthenticatedContext().firestore();
   const past = new Date(Date.now() - 2000);
   await assertSucceeds(unauth.collection("catalogProducts").get());
+  await assertSucceeds(unauth.collection("catalogSubcategories").get());
+  await assertSucceeds(unauth.collection("discountBanners").get());
+  await assertSucceeds(unauth.collection("transportServices").get());
   await assertSucceeds(unauth.collection("storeSettings").doc("whatsapp").get());
+  await assertSucceeds(unauth.collection("storeSettings").doc("telegram").get());
   await assertFails(unauth.collection("admins").doc(SUPER_ADMIN_UID).get());
   await assertFails(unauth.collection("admins").get());
   await assertFails(
