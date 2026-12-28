@@ -195,46 +195,88 @@ async function handleUpload(request, env, origin) {
   try {
     formData = await request.formData();
   } catch {
-    return jsonResponse({ ok: false, error: "صيغة الطلب غير صالحة. يجب إرسال multipart/form-data." }, 400);
+    return jsonResponse({ ok: false, stage: "VALIDATION", error: "صيغة الطلب غير صالحة. يجب إرسال multipart/form-data." }, 400);
   }
 
   const file = formData.get("photo");
   const productId = formData.get("productId") || "product";
 
   if (!file || typeof file === "string") {
-    return jsonResponse({ ok: false, error: "ملف الصورة (photo) مفقود." }, 400);
-  }
-
-  const mimeType = (file.type || "image/jpeg").toLowerCase();
-  if (!ALLOWED_MIME_TYPES.has(mimeType)) {
-    return jsonResponse({ ok: false, error: "نوع الملف غير مدعوم. المسموح: JPEG أو PNG أو WebP." }, 415);
+    return jsonResponse({ ok: false, stage: "VALIDATION", error: "ملف الصورة (photo) مفقود." }, 400);
   }
 
   if (file.size <= 0 || file.size > MAX_UPLOAD_BYTES) {
-    return jsonResponse({ ok: false, error: "حجم الصورة غير مسموح (الحد الأقصى 5 ميجابايت)." }, 413);
+    return jsonResponse({ ok: false, stage: "VALIDATION", error: "حجم الصورة غير مسموح (الحد الأقصى 5 ميجابايت)." }, 413);
   }
+
+  const rawHeaderBytes = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+  const sniffedMime =
+    rawHeaderBytes.length >= 3 &&
+    rawHeaderBytes[0] === 0xff &&
+    rawHeaderBytes[1] === 0xd8 &&
+    rawHeaderBytes[2] === 0xff
+      ? "image/jpeg"
+      : rawHeaderBytes.length >= 8 &&
+          rawHeaderBytes[0] === 0x89 &&
+          rawHeaderBytes[1] === 0x50 &&
+          rawHeaderBytes[2] === 0x4e &&
+          rawHeaderBytes[3] === 0x47 &&
+          rawHeaderBytes[4] === 0x0d &&
+          rawHeaderBytes[5] === 0x0a &&
+          rawHeaderBytes[6] === 0x1a &&
+          rawHeaderBytes[7] === 0x0a
+        ? "image/png"
+        : rawHeaderBytes.length >= 12 &&
+            rawHeaderBytes[0] === 0x52 &&
+            rawHeaderBytes[1] === 0x49 &&
+            rawHeaderBytes[2] === 0x46 &&
+            rawHeaderBytes[3] === 0x46 &&
+            rawHeaderBytes[8] === 0x57 &&
+            rawHeaderBytes[9] === 0x45 &&
+            rawHeaderBytes[10] === 0x42 &&
+            rawHeaderBytes[11] === 0x50
+          ? "image/webp"
+          : null;
+
+  const declaredMime = String(file.type || "").split(";")[0].trim().toLowerCase();
+  const normalizedDeclared = declaredMime === "image/jpg" ? "image/jpeg" : declaredMime;
+  const mimeType = sniffedMime || (normalizedDeclared && normalizedDeclared !== "application/octet-stream" ? normalizedDeclared : "");
+  if (!ALLOWED_MIME_TYPES.has(mimeType)) {
+    return jsonResponse(
+      { ok: false, stage: "FORMAT", error: "نوع الملف غير مدعوم. المسموح: JPEG أو PNG أو WebP." },
+      415
+    );
+  }
+
+  const ext = mimeType === "image/png" ? "png" : mimeType === "image/webp" ? "webp" : "jpg";
+  const uploadBlob = new Blob([await file.arrayBuffer()], { type: mimeType });
 
   const tgForm = new FormData();
   tgForm.append("chat_id", env.TELEGRAM_CHANNEL_ID);
   tgForm.append("caption", sanitizeCaption(productId));
   tgForm.append("disable_notification", "true");
-  tgForm.append("photo", file, `product_${Date.now()}.jpg`);
+  tgForm.append("photo", uploadBlob, `product_${Date.now()}.${ext}`);
 
-  const tgResp = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendPhoto`, {
-    method: "POST",
-    body: tgForm,
-  });
+  let tgResp;
+  try {
+    tgResp = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendPhoto`, {
+      method: "POST",
+      body: tgForm,
+    });
+  } catch {
+    return jsonResponse({ ok: false, stage: "TELEGRAM", error: "تعذر الاتصال بخادم تيليجرام لرفع الصورة." }, 502);
+  }
 
   let tgJson;
   try {
     tgJson = await tgResp.json();
   } catch {
-    return jsonResponse({ ok: false, error: "استجابة غير صالحة من خادم تيليجرام." }, 502);
+    return jsonResponse({ ok: false, stage: "TELEGRAM", error: "استجابة غير صالحة من خادم تيليجرام." }, 502);
   }
 
   if (!tgResp.ok || !tgJson.ok) {
     return jsonResponse(
-      { ok: false, error: tgJson?.description || "فشل إرسال الصورة إلى تيليجرام." },
+      { ok: false, stage: "TELEGRAM", error: tgJson?.description || "فشل إرسال الصورة إلى تيليجرام." },
       502
     );
   }
@@ -245,7 +287,7 @@ async function handleUpload(request, env, origin) {
   const messageId = tgJson.result?.message_id ?? null;
 
   if (!fileId || !SAFE_FILE_ID_REGEX.test(fileId)) {
-    return jsonResponse({ ok: false, error: "لم يرجع تيليجرام معرّف صورة (file_id) صالح." }, 502);
+    return jsonResponse({ ok: false, stage: "TELEGRAM", error: "لم يرجع تيليجرام معرّف صورة (file_id) صالح." }, 502);
   }
 
   const imageUrl = `${origin}/image/${encodeURIComponent(fileId)}`;
@@ -254,6 +296,7 @@ async function handleUpload(request, env, origin) {
     file_id: fileId,
     message_id: messageId,
     image_url: imageUrl,
+    mime_type: mimeType,
   });
 }
 

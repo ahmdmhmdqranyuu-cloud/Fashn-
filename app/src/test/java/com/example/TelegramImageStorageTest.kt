@@ -484,4 +484,137 @@ class TelegramImageStorageTest {
         assertEquals(sampleProxy, savedUrl)
         assertNotNull(savedUrl)
     }
+
+    @Test
+    fun sniffMimeFromHeader_detectsAllCommonFormats_andRejectsUnknown() {
+        val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())
+        val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+        val webp = "RIFF\u0000\u0000\u0000\u0000WEBP".toByteArray(Charsets.ISO_8859_1)
+        val gif = "GIF89a".toByteArray(Charsets.US_ASCII)
+        val bmp = "BM\u0000\u0000".toByteArray(Charsets.ISO_8859_1)
+        val heic = byteArrayOf(0, 0, 0, 24, 'f'.code.toByte(), 't'.code.toByte(), 'y'.code.toByte(), 'p'.code.toByte(), 'h'.code.toByte(), 'e'.code.toByte(), 'i'.code.toByte(), 'c'.code.toByte())
+        val avif = byteArrayOf(0, 0, 0, 24, 'f'.code.toByte(), 't'.code.toByte(), 'y'.code.toByte(), 'p'.code.toByte(), 'a'.code.toByte(), 'v'.code.toByte(), 'i'.code.toByte(), 'f'.code.toByte())
+        val html = "<html>not an image</html>".toByteArray(Charsets.UTF_8)
+
+        assertEquals("image/jpeg", TelegramImageStorageHelper.sniffMimeFromHeader(jpeg, jpeg.size))
+        assertEquals("image/png", TelegramImageStorageHelper.sniffMimeFromHeader(png, png.size))
+        assertEquals("image/webp", TelegramImageStorageHelper.sniffMimeFromHeader(webp, webp.size))
+        assertEquals("image/gif", TelegramImageStorageHelper.sniffMimeFromHeader(gif, gif.size))
+        assertEquals("image/bmp", TelegramImageStorageHelper.sniffMimeFromHeader(bmp, bmp.size))
+        assertEquals("image/heic", TelegramImageStorageHelper.sniffMimeFromHeader(heic, heic.size))
+        assertEquals("image/avif", TelegramImageStorageHelper.sniffMimeFromHeader(avif, avif.size))
+        assertNull(TelegramImageStorageHelper.sniffMimeFromHeader(html, html.size))
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun prepareAndUpload_preservesRealMimeAndExtension_forJpgPngWebp_andHandlesLargeImage() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val tempDir = java.io.File(context.cacheDir, "test_imgs").apply { mkdirs() }
+
+        fun writeBitmapFile(name: String, w: Int, h: Int, format: android.graphics.Bitmap.CompressFormat, quality: Int): java.io.File {
+            val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bmp)
+            canvas.drawColor(android.graphics.Color.rgb(220, 120, 40))
+            val out = java.io.File(tempDir, name)
+            java.io.FileOutputStream(out).use { fos ->
+                assertTrue("Expected compress($format) to succeed", bmp.compress(format, quality, fos))
+            }
+            bmp.recycle()
+            return out
+        }
+
+        try {
+            // 1. JPEG
+            val jpgFile = writeBitmapFile("sample.jpg", 400, 300, android.graphics.Bitmap.CompressFormat.JPEG, 90)
+            val jpgPrep = TelegramImageStorageHelper.prepareImageFromFile(jpgFile, "image/jpeg").getOrThrow()
+            assertEquals("image/jpeg", jpgPrep.mimeType)
+            assertEquals("jpg", jpgPrep.extension)
+            assertEquals("image/jpeg", TelegramImageStorageHelper.sniffMimeFromHeader(jpgPrep.bytes, minOf(16, jpgPrep.bytes.size)))
+            assertTrue(jpgPrep.bytes.isNotEmpty() && jpgPrep.bytes.size <= 5 * 1024 * 1024)
+
+            // 2. PNG
+            val pngFile = writeBitmapFile("sample.png", 400, 300, android.graphics.Bitmap.CompressFormat.PNG, 100)
+            val pngPrep = TelegramImageStorageHelper.prepareImageFromFile(pngFile, "image/png").getOrThrow()
+            assertEquals("image/png", pngPrep.mimeType)
+            assertEquals("png", pngPrep.extension)
+            assertEquals("image/png", TelegramImageStorageHelper.sniffMimeFromHeader(pngPrep.bytes, minOf(16, pngPrep.bytes.size)))
+            assertTrue(pngPrep.bytes.isNotEmpty() && pngPrep.bytes.size <= 5 * 1024 * 1024)
+
+            // 3. WEBP (using real native WebP encoder in GraphicsMode.NATIVE)
+            val webpOut = java.io.File(tempDir, "sample.webp")
+            val wb = android.graphics.Bitmap.createBitmap(300, 200, android.graphics.Bitmap.Config.ARGB_8888)
+            val webpSupported = java.io.FileOutputStream(webpOut).use { fos ->
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                    wb.compress(android.graphics.Bitmap.CompressFormat.WEBP_LOSSY, 85, fos)
+                } else {
+                    @Suppress("DEPRECATION")
+                    wb.compress(android.graphics.Bitmap.CompressFormat.WEBP, 85, fos)
+                }
+            } && webpOut.length() > 12L
+            wb.recycle()
+            if (webpSupported) {
+                val webpPrep = TelegramImageStorageHelper.prepareImageFromFile(webpOut, "image/webp").getOrThrow()
+                assertEquals("image/webp", webpPrep.mimeType)
+                assertEquals("webp", webpPrep.extension)
+                assertEquals("image/webp", TelegramImageStorageHelper.sniffMimeFromHeader(webpPrep.bytes, minOf(16, webpPrep.bytes.size)))
+                assertTrue(webpPrep.bytes.isNotEmpty())
+            }
+
+            // 4. Large JPEG (2400x1800) must downscale safely to <= 1280 and stay under 5 MB
+            val bigFile = writeBitmapFile("large.jpg", 2400, 1800, android.graphics.Bitmap.CompressFormat.JPEG, 92)
+            val bigPrep = TelegramImageStorageHelper.prepareImageFromFile(bigFile, "image/jpeg").getOrThrow()
+            assertEquals("image/jpeg", bigPrep.mimeType)
+            assertTrue(bigPrep.width <= 1280 && bigPrep.height <= 1280)
+            assertTrue(bigPrep.bytes.isNotEmpty() && bigPrep.bytes.size <= 5 * 1024 * 1024)
+
+            // 5. Verify multipart upload sends true MIME type and extension for PNG
+            var capturedBody = ""
+            val client = fakeClient(
+                code = 200,
+                bodyJson = """{"ok":true,"file_id":"$sampleFileId","message_id":77,"image_url":"$sampleProxy/image/$sampleFileId","mime_type":"image/png"}""",
+                onRequest = { req ->
+                    val buf = okio.Buffer()
+                    req.body?.writeTo(buf)
+                    capturedBody = buf.readUtf8()
+                }
+            )
+            val uploadRes = TelegramImageStorageHelper.uploadProductImageFile(
+                sourceFile = pngFile,
+                resolverMimeHint = "image/png",
+                productId = "png_prod",
+                proxyBaseUrl = sampleProxy,
+                idToken = "valid_token",
+                client = client
+            )
+            assertTrue(uploadRes.isSuccess)
+            assertTrue(capturedBody.contains(".png\""))
+            assertTrue(capturedBody.contains("Content-Type: image/png"))
+
+            // 6. Corrupt/non-image file produces clear FORMAT stage Arabic error
+            val badFile = java.io.File(tempDir, "fake.jpg").apply { writeText("<html>not an image</html>") }
+            val badRes = TelegramImageStorageHelper.prepareImageFromFile(badFile, "image/jpeg")
+            assertTrue(badRes.isFailure)
+            assertTrue(badRes.exceptionOrNull()?.message.orEmpty().contains("صيغة"))
+
+            // 7. Unreadable content URI produces clear READ stage Arabic error
+            val missingUri = android.net.Uri.parse("content://com.example.nonexistent.provider/item/1")
+            val readFail = TelegramImageStorageHelper.copyUriToTempFile(context, missingUri)
+            assertTrue(readFail.isFailure)
+            assertTrue(readFail.exceptionOrNull()?.message.orEmpty().contains("قراءة"))
+
+            // 8. Telegram 502 error message surfaces clearly
+            val tgFail = TelegramImageStorageHelper.uploadProductImageBytes(
+                jpegBytes = jpgPrep.bytes,
+                productId = "p_tg_err",
+                proxyBaseUrl = sampleProxy,
+                idToken = "tok",
+                client = fakeClient(code = 502, bodyJson = """{"ok":false,"stage":"TELEGRAM","error":"Bad Request: chat not found"}""")
+            )
+            assertTrue(tgFail.isFailure)
+            assertTrue(tgFail.exceptionOrNull()?.message.orEmpty().contains("chat not found"))
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
 }

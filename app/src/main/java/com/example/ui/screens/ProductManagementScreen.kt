@@ -80,6 +80,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -120,6 +121,7 @@ import com.example.util.TelegramImageStorageHelper
 import com.example.util.formatWhatsAppDisplay
 import com.example.util.normalizeWhatsAppNumber
 import kotlinx.coroutines.launch
+import java.io.File
 import java.util.UUID
 
 private enum class AdminSectionTab(val label: String, val tag: String, val icon: ImageVector) {
@@ -943,8 +945,16 @@ private fun ProductEditorSheet(
     var telegramFileId by remember(initial) { mutableStateOf(initial?.telegramFileId) }
     var clearImageUrl by remember(initial) { mutableStateOf(false) }
     var lastPickedUri by remember(initial) { mutableStateOf<Uri?>(null) }
+    var lastPickedTempFile by remember(initial) { mutableStateOf<File?>(null) }
+    var lastPickedMimeHint by remember(initial) { mutableStateOf<String?>(null) }
     var isUploadingImage by remember(initial) { mutableStateOf(false) }
     var imageUploadError by remember(initial) { mutableStateOf<String?>(null) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            lastPickedTempFile?.let { f -> if (f.exists()) f.delete() }
+        }
+    }
     var whatsappInput by remember(initial) { mutableStateOf(initial?.whatsappNumber.orEmpty()) }
     val draftProductKey = remember(initial) {
         initial?.id?.takeIf { it.isNotBlank() } ?: "custom_${UUID.randomUUID().toString().take(8)}"
@@ -994,22 +1004,39 @@ private fun ProductEditorSheet(
         CategoryId.MAINTENANCE -> ProductArtType.MAINTENANCE_ART
     }
 
-    fun uploadSelectedImage(uri: Uri) {
+    fun uploadSelectedImage(uri: Uri, reuseCachedTemp: Boolean = false) {
+        val isNewSelection = !reuseCachedTemp || lastPickedUri != uri
+        if (isNewSelection) {
+            lastPickedTempFile?.let { f -> if (f.exists()) f.delete() }
+            lastPickedTempFile = null
+            lastPickedMimeHint = try { context.contentResolver.getType(uri) } catch (_: Exception) { null }
+        }
         lastPickedUri = uri
         isUploadingImage = true
         imageUploadError = null
         formError = null
         scope.launch {
             val token = getIdToken()
-            val res = TelegramImageStorageHelper.uploadProductImage(
-                context = context,
-                localUri = uri,
+            val cached = lastPickedTempFile?.takeIf { it.exists() && it.length() > 0L }
+            val sourceFile = cached ?: TelegramImageStorageHelper.copyUriToTempFile(context, uri).getOrElse { err ->
+                isUploadingImage = false
+                imageUploadError = err.localizedMessage ?: "تعذر قراءة الصورة المختارة من الجهاز."
+                return@launch
+            }.also { newTemp ->
+                lastPickedTempFile = newTemp
+            }
+
+            val res = TelegramImageStorageHelper.uploadProductImageFile(
+                sourceFile = sourceFile,
+                resolverMimeHint = lastPickedMimeHint,
                 productId = draftProductKey,
                 proxyBaseUrl = uiState.telegramProxyUrl,
                 idToken = token
             )
             isUploadingImage = false
             res.onSuccess { uploaded ->
+                lastPickedTempFile?.let { f -> if (f.exists()) f.delete() }
+                lastPickedTempFile = null
                 imageUrl = uploaded.imageUrl
                 telegramFileId = uploaded.fileId
                 imagePath = null
@@ -1129,7 +1156,7 @@ private fun ProductEditorSheet(
                             }
                             lastPickedUri?.let { uri ->
                                 TextButton(
-                                    onClick = { uploadSelectedImage(uri) },
+                                    onClick = { uploadSelectedImage(uri, reuseCachedTemp = true) },
                                     modifier = Modifier.testTag("editor_retry_image_upload_button")
                                 ) {
                                     Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(16.dp), tint = BrandOrange)
